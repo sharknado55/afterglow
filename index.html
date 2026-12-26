@@ -76,6 +76,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 .slide input:focus-visible + canvas { outline: 2px solid #fff; border-radius: 24px }
 #tune small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); padding: 6px 16px 6px }
 @media (hover: none) { #tune .keys { display: none } }
+@media (max-width: 1099px) { #tune { max-height: calc(100dvh - 190px) } }
 @media (min-width: 1100px) { #dock { max-width: calc(100% - 556px) } }
 @media (prefers-reduced-motion: reduce) { #ui * { transition: none !important; animation: none !important } }
 @media (hover: hover) { #tune .touch { display: none } }
@@ -116,7 +117,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
     <div id="name"><h1></h1><p></p></div>
     <section class="panel" id="tune" aria-label="Make and tune" data-tab="make"><header><div id="tabs" role="tablist"><i></i><button role="tab" data-t="make">Make</button><button role="tab" data-t="tune">Tune</button></div><button id="reset">Reset</button></header>
       <div id="make"><small id="start">Pick a shape, a bend or a finish to start your own.</small><div id="rows"></div><div id="own"><div id="colours"><div id="wells"></div><button id="dye" aria-label="New colours"><svg viewBox="0 0 24 24"><path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.300 6-10.500 6-10.500zM9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg></button></div><div id="knobs"></div></div></div>
-      <div id="tuning"><div id="slides"></div><button class="turn" id="mouse" role="switch" aria-checked="true"><span><span class="keys">Mouse</span><span class="touch">Touch</span> distortion</span><i></i></button><small class="keys">N makes a new wallpaper. H hides the controls.</small><small class="touch">Double-tap the wallpaper to hide the controls.</small></div></section>
+      <div id="tuning"><div id="slides"></div><button class="turn" id="mouse" role="switch" aria-checked="true"><span><span class="keys">Mouse</span><span class="touch">Touch</span> distortion</span><i></i></button><button class="turn" id="sound" role="switch" aria-checked="true"><span>Sound</span><i></i></button><small class="keys">N: new wallpaper. M: sound. H: hide the controls.</small><small class="touch">Double-tap the wallpaper to hide the controls.</small></div></section>
     <section class="panel" id="sizes" aria-label="Download size"><div id="pick"></div></section>
   </div>
   <div id="tip"></div>
@@ -124,6 +125,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 </div>
 <div id="sorry" role="alert"></div>
 <script src="data.js"></script>
+<script src="sounds.js"></script>
 <script src="scenes.js"></script>
 <script src="passes.js"></script>
 <script src="maker.js"></script>

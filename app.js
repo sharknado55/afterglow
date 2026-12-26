@@ -181,7 +181,7 @@ const ptr = { x: W / 2, y: H / 2, px: W / 2, py: H / 2, on: false, over: false, 
 const lean = [new Spring(0, M.calm), new Spring(0, M.calm)];
 const head = [new Spring(W / 2, M.front), new Spring(H / 2, M.front)], tail = [new Spring(W / 2, M.back), new Spring(H / 2, M.back)], ball = new Spring(0, M.pop);
 const toP = (x, y) => [(x / W * 2 - 1) * W / H, y / H * 2 - 1];
-let ring = 0;
+let ring = 0; const side = x => x / W * 2 - 1;      // where a sound comes from
 function ripple(x, y, k = 1) { const [a, b] = toP(x, y); rips.set([a, b, 0, still.matches ? 0 : k], ring * 4); ring = (ring + 1) % 4; }
 addEventListener("pointermove", e => {
   if (!ptr.on) { for (const [s, v] of [[head[0], e.clientX], [head[1], e.clientY], [tail[0], e.clientX], [tail[1], e.clientY]]) s.jump(v); ptr.px = e.clientX; ptr.py = e.clientY; }
@@ -190,7 +190,7 @@ addEventListener("pointermove", e => {
 canvas.addEventListener("pointerdown", e => {
   canvas.setPointerCapture(e.pointerId); ptr.down = ptr.on = ptr.over = true; ptr.x = ptr.px = e.clientX; ptr.y = ptr.py = e.clientY; ptr.last = performance.now();
   if (e.pointerType !== "mouse") for (const [s, v] of [[head[0], e.clientX], [head[1], e.clientY], [tail[0], e.clientX], [tail[1], e.clientY]]) s.jump(v);
-  if (panels.some(p => p.open)) close(); ripple(e.clientX, e.clientY); ball.v += 260;
+  if (panels.some(p => p.open)) close(); ripple(e.clientX, e.clientY); ball.v += 260; sfx.play("splash", side(e.clientX));
 });
 for (const n of ["pointerup", "pointercancel"]) canvas.addEventListener(n, e => { ptr.down = false; if (e.pointerType !== "mouse") ptr.on = false; });
 root.addEventListener("pointerleave", () => { ptr.on = false; });
@@ -333,7 +333,7 @@ let outgoing = null;                   // the version of the current wallpaper t
 function arrive() {
   if (!next) return; const { i, x, y, swap } = next, w = swap?.w || works[i], s = swap?.s || SCENES[i];
   if (!built(w.p, !waits)) { if (w.p.bad) { say(`${s.name} can't be drawn on this graphics card`); next = null; selF.goal = selB.goal = st.scene; if (swap) gl.deleteTexture(w.lut); else if (s.made) drop(i); showMaker(); } return; }
-  if (next.judge) judge(w, s); next = null; if (outgoing) gl.deleteTexture(outgoing.w.lut); outgoing = null; const called = SCENES[st.scene].name;
+  if (next.judge) judge(w, s); next = null; sfx.play("morph", side(x)); if (outgoing) gl.deleteTexture(outgoing.w.lut); outgoing = null; const called = SCENES[st.scene].name;
   if (swap) { outgoing = { w: works[i], s: SCENES[i] }; w.T = works[i].T; w.scale = works[i].scale; works[i] = w; SCENES[i] = s; beads[i].el.ariaLabel = s.name; }
   if (s.made) for (const k of KNOBS) knobs[k.id].jump(s.made[k.id]);
   trip.from = st.scene; trip.org = toP(x, y); trip.v.x = 0; trip.v.v = .8; trip.v.goal = 1;
@@ -358,7 +358,7 @@ addEventListener("hashchange", () => { const i = fromHash(); if (i >= 0) go(i); 
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input")) { if (e.key === "Escape") close(); return; }
   if (e.key === "ArrowRight" || e.key === "ArrowDown") step(1); else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(-1);
-  else if (e.key === "h" || e.key === "H") hide(!hidden); else if (e.key === "n" || e.key === "N") fresh(); else if (e.key === "Escape") { const p = panels.find(p => p.open); close(); p?.from.focus(); }
+  else if (e.key === "h" || e.key === "H") hide(!hidden); else if (e.key === "n" || e.key === "N") fresh(); else if (e.key === "m" || e.key === "M") { sound(!sfx.on); say(sfx.on ? "Sound on" : "Sound off", 1400); } else if (e.key === "Escape") { const p = panels.find(p => p.open); close(); p?.from.focus(); }
 });
 
 // ---------- buttons ----------
@@ -377,6 +377,10 @@ $("plus").onclick = () => fresh();
 // ---------- the switch for the pointer ----------
 function react(on, quiet) { st.mouse = on; mouse.goal = on ? 1 : 0; $("mouse").setAttribute("aria-checked", on); $("slides").children[1].classList.toggle("off", !on); if (!quiet) keep(); }
 $("mouse").onclick = () => react(!st.mouse);
+function sound(on, quiet) { if (quiet) sfx.on = on; else sfx.set(on); $("sound").setAttribute("aria-checked", on); if (!quiet) keep(); }
+$("sound").onclick = () => sound(!sfx.on);
+const quiet = "#sound, #mix, #plus, #dock button";      // these change the wallpaper, which has its own sound
+root.addEventListener("click", e => { const b = e.target.closest?.("button"); if (b && !b.matches(quiet)) sfx.play("tap", side(e.clientX || W / 2)); }, true);
 
 // ---------- sliders: a white pill that swells into clear glass while it is held ----------
 const sliders = [];
@@ -502,7 +506,7 @@ $("save").onclick = async () => {
     const blob = await render(size, p => { filled.goal = p; label(`${long.matches ? "Drawing " : ""}${Math.round(p * 100)}%`); });
     if (downloads) await downloads.save({ filename: name, data: blob });
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-    say(`${size.name} wallpaper saved`); ripple(W / 2, H / 2, 1);
+    say(`${size.name} wallpaper saved`); ripple(W / 2, H / 2, 1); sfx.play("morph");
   } catch (e) {
     if (e?.code === "declined") say("Download cancelled");
     else if (e?.code === "rate_limited") say("Too many downloads at once. Wait a moment, then try again.", 5000);
@@ -514,7 +518,7 @@ $("save").onclick = async () => {
 
 // ---------- remembering ----------
 const KEY = "afterglow";
-const plain = () => ({ scene: SCENES[st.scene].id, size: SIZES[st.size].id, seeds: Object.fromEntries(SCENES.slice(0, FIRST).map((s, i) => [s.id, st.seeds[i]])), made: SCENES.slice(FIRST).map(s => s.id), mouse: st.mouse, met: st.met, ...Object.fromEntries(PARAMS.map(p => [p.id, st[p.id]])) });
+const plain = () => ({ scene: SCENES[st.scene].id, size: SIZES[st.size].id, seeds: Object.fromEntries(SCENES.slice(0, FIRST).map((s, i) => [s.id, st.seeds[i]])), made: SCENES.slice(FIRST).map(s => s.id), mouse: st.mouse, sound: sfx.on, met: st.met, ...Object.fromEntries(PARAMS.map(p => [p.id, st[p.id]])) });
 function keep() { try { localStorage.setItem(KEY, JSON.stringify(plain())); } catch {} window.claude?.hot?.snapshot?.(plain); }
 function fromHash() {         // a link can carry a whole made wallpaper
   const h = location.hash.slice(1), i = SCENES.findIndex(s => s.id === h), m = i < 0 && readCode(h); if (!m) return i;
@@ -526,7 +530,7 @@ function recall(d) {
     for (const p of PARAMS) if (Number.isFinite(d[p.id])) { st[p.id] = clamp(Math.round(d[p.id]), p.min, p.max); soft[p.id].jump(st[p.id]); }
     SCENES.forEach((s, i) => { if (Number.isInteger(d.seeds?.[s.id])) st.seeds[i] = d.seeds[s.id]; works[i].nums = numbers(s, st.seeds[i]); });
     if (Array.isArray(d.made)) for (const c of d.made.slice(-ROOM)) { const m = readCode(c); if (m) add(dress(m)); }
-    st.met = !!d.met; if (d.mouse === false) { react(false, true); mouse.jump(0); }
+    st.met = !!d.met; if (d.mouse === false) { react(false, true); mouse.jump(0); } if (d.sound === false) sound(false, true);
     st.size = Math.max(0, SIZES.findIndex(s => s.id === d.size)); st.scene = Math.max(0, SCENES.findIndex(s => s.id === d.scene));
   }
   const h = fromHash(); if (h >= 0) st.scene = h; const m = SCENES[st.scene].made; if (m) for (const k of KNOBS) knobs[k.id].jump(m[k.id]);
