@@ -1,8 +1,10 @@
-# Afterglow
+<p align="center"><a href="https://sharknado55.github.io/afterglow/"><img src="docs/images/poster.jpg" alt="Afterglow. Wallpapers that move like water. Endless wallpapers, liquid glass, your own colours, in 4K"></a></p>
 
-Live abstract wallpapers you can stir, reshape and download in 4K.
+<h1 align="center">Afterglow</h1>
 
-**Open it: https://sharknado55.github.io/afterglow/**
+<p align="center">Live abstract wallpapers you can stir, reshape and download in 4K.</p>
+
+<p align="center"><b><a href="https://sharknado55.github.io/afterglow/">Open Afterglow in your browser</a></b></p>
 
 - Twelve presets, plus endless new ones made from 12 shapes, 7 bends, 7 finishes and your own colours
 - The pointer pushes the picture around like liquid (switch it off under Tune)
@@ -18,3 +20,9 @@ Written in plain JavaScript and WebGL2, with no libraries and no build step. To 
 | `maker.js` | Shapes, bends, finishes and colours for new wallpapers |
 | `passes.js` | Liquid distortion, transitions and the glass interface |
 | `app.js` | Everything else: controls, animation, saving, downloads |
+
+## Licence
+
+Copyright (C) 2026 sharknado55. Afterglow is free software under the [GNU General Public License, version 3](LICENSE). It comes without any warranty.
+
+Made by [sharknado55](https://github.com/sharknado55).
