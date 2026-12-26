@@ -314,4 +314,42 @@ vec3 scene(vec2 p) {
   o = o * (1. - .75 * gs(e, .05)) + seam * vec3(.55, .66, .95);
   return o + rib * (.012 + .05 * clamp(N(0, p + vec2(3., 0.)), 0., 1.)) * vec3(.35, .5, 1.);
 }` },
+{ id: "devil", name: "Devil", text: "Red silk spun until it burns, hemmed in gold", accent: "#ff2e3f", grain: .022, noise: [1.3, 2.4], smooth: .02, at: [0, 0],
+  stops: [[0,"#050002"],[.12,"#1c0106"],[.28,"#5c0011"],[.46,"#b8041f"],[.62,"#f5122f"],[.76,"#ff4038"],[.89,"#ff9c74"],[1,"#fff0dc"]],
+  data: r => Array.from({ length: 6 }, (_, i) => [.40 + i * i * .035 + i * .27 + r(-.03, .03), r(0, 6), r(0, 6), r(0, 6)]).flat(), glsl: `
+float dust(vec2 q, float K) {          // sparks thrown off the cloth
+  vec2 u = q * (1.5 + 1.3 * K) + vec2(run(.10 + .05 * K, 8.), -run(.26 + .10 * K, 8.)), i = floor(u), f = u - i, j = mod(i, 8.);
+  vec2 h = fract(sin(vec2(dot(j, vec2(12.9, 78.2)), dot(j, vec2(39.3, 11.1))) + K * 7.) * 4375.5); float b = fract(h.x * 7. + h.y);
+  vec2 g = f - .2 - .6 * h; g.x += .3 * g.y; float s = max(.010 + .014 * h.y, px * 1.6);
+  return (gs(length(g * vec2(1.3, .55)), s) * 1.6 + .10 * gs(length(g), s * 5.)) * ss(.62, 1., b) * (.55 + .45 * sin(h.y * 40. + go(1.9)));
+}
+vec3 scene(vec2 p) {
+  vec2 q = ax(p - vec2(.42 * min(1., asp), -.30), -24.); q.y /= .70; float r = length(q) + 1e-3, th = atan(q.y, q.x);
+  float beat = .5 + .5 * sin(go(.62)), warp = N(0, q * .55); vec2 e = q / r, t = vec2(-e.y, e.x), light = normalize(vec2(-.55, -.8));
+  vec3 c = vec3(0.), gold = vec3(1., .50, .12);
+  float left = 1.;                     // how much of what lies below still shows
+  for (int i = 0; i < 6; i++) {        // skirts, from the top one down to the widest, until one hides the rest
+    vec4 k = R[i]; float K = float(i); if (r > k.x * 1.2 + 1.3) continue;
+    float a = th + 1.5 * log(r + .25) + .50 * warp + k.y;
+    float x1 = 5. * a + go(.62) + k.z, x2 = 9. * a - go(.31) + k.w + 1.1 * sin(x1), x3 = 17. * a + go(.94) + 1.3 * sin(x2), x4 = 31. * a + go(.62) + 1.6 * sin(x3) + 2. * warp;
+    float fine = ss(.3, 1.3, r), h = .46 * sin(x1) + .32 * sin(x2) + .17 * sin(x3) + .06 * fine * sin(x4);
+    float d = k.x * (1. + .12 * h + .035 * sin(x3)) + .05 * N(1, q + K) - r, w = max(px * 1.4, .002);
+    if (d <= -w) { left *= 1. - .88 * exp(d * 5.); continue; }
+    float g = 2.3 * cos(x1) + 2.88 * cos(x2) * (1. + .6 * cos(x1)) + 2.9 * cos(x3) * (1. + .6 * cos(x2)) + 1.9 * fine * cos(x4);
+    float D = max(d, 0.), grow = ss(-.1, 1., r / k.x), s = g * grow * .17 / (.30 + r * .42);
+    vec3 n = normalize(vec3(-(t * s + e * (1.5 * s + .7 * exp(-D * 6.))), 1.));
+    float lit = max(dot(n, normalize(vec3(light, .50))), 0.), sat = pow(lit, 4.), hot = pow(lit, 30.), back = pow(max(dot(n, normalize(vec3(-light, .35))), 0.), 5.);
+    float fire = exp(-r * 1.7) * (.6 + .7 * beat), low = ss(-.75, .55, h);
+    float v = .02 + .17 * low + .60 * sat * mix(.40, 1., low) + .16 * back + .16 * fire;
+    vec3 m = pal(v) + hot * low * vec3(1., .42, .30) * .95 + mix(vec3(1., .02, .012), vec3(1., .20, .03), exp(-r * 2.4)) * fire * (.05 + 1.1 * back + .35 * sat);
+    float glint = .025 + 1.1 * sat + 6. * hot + 1.1 * fire * fire + 2.2 * pow(.5 + .5 * sin(3. * th - go(1.25) + K * 2.), 12.);
+    m = m * (1. - .5 * gs(D - .016, .010)) + gold * gs(D - .006, max(.0034, px * 1.1)) * glint + vec3(1., .13, .02) * .10 * exp(-D * 20.) * glint;
+    float on = ss(-w, w, d); c += left * on * m; left *= (1. - on) * (1. - .88 * exp(min(d, 0.) * 5.) * step(d, w)); if (d >= w) break;
+  }
+  c += left * pal(.05 + .08 * exp(-r * .5));
+  c += vec3(1., .13, .02) * exp(-r * 4.6) * (.55 + .6 * beat) + vec3(1., .55, .20) * exp(-r * r * 38.) * (.9 + .8 * beat) + vec3(1., .85, .6) * exp(-r * r * 190.) * 1.5;
+  for (int i = 0; i < 3; i++) c += vec3(1., .30, .05) * 3.4 * dust(p + .1 * warp, float(i));
+  c *= 1. - .28 * ss(.9, 2.1, length(p - vec2(.2, -.1)));
+  return 1. - exp(-c * 1.35);
+}` },
 ];
