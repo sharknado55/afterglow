@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Afterglow</title>
+<meta name="claude:search" content="Afterglow is a maker of live abstract wallpapers drawn on the graphics card. Start from twelve presets or make endless new ones from shapes, bends, finishes and your own colours. Stir them with the pointer, then download the frame as a 4K, 2K, Full HD or phone wallpaper. Dark full-screen page with liquid glass buttons that melt together. Also: wallpaper generator, shader art, gradient background maker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght,ROND@100..1000,100&display=swap">
+<style>
+:root { color-scheme: dark; --accent: #0a9bff; --on: #fff; --soft: rgb(255 255 255 / .78); --edge: 16px }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #03040a; overscroll-behavior: none }
+body { font: 500 18px/1.3 "Google Sans Flex", "Google Sans", system-ui, sans-serif; font-variation-settings: "ROND" 100; color: #fff; user-select: none; -webkit-user-select: none }
+canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block }
+button { font: inherit; font-variation-settings: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
+#ui { position: fixed; inset: 0; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+#ui button, #ui .panel.open, #dock { pointer-events: auto }
+header { position: absolute; top: calc(20px + env(safe-area-inset-top)); left: 28px; right: 28px; display: flex; justify-content: space-between; align-items: center; font-size: 21px; min-height: 36px }
+header > * { pointer-events: auto }
+claude-share { --claude-color: #fff; --claude-background: transparent }
+
+#low { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap-reverse; gap: 12px; align-items: center; justify-content: space-between }
+#name { flex: 1 0 100%; order: 9; padding: 0 12px 8px; }
+h1 { font-size: clamp(76px, 15vw, 212px); letter-spacing: -.045em; font-weight: 700; white-space: nowrap; margin: 0 0 -.02em -.055em; line-height: 1.02 }
+h1.tail { margin-bottom: .1em }
+h1 span { display: inline-block; will-change: transform; transform-origin: 50% 90% }
+#name p { margin: 0; color: var(--soft); min-height: 1.3em; max-width: 34em }
+
+#dock { height: 72px; border-radius: 36px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; flex: 0 1 auto; max-width: 100%; touch-action: pan-x }
+#dock::-webkit-scrollbar { display: none }
+#dock div { display: flex; padding: 0 10px; width: max-content }
+#dock button { width: 56px; height: 72px; border-radius: 28px; flex: none }
+#dock button:focus-visible { outline-offset: -6px }
+
+#acts { display: flex; gap: 12px; align-items: center }
+.round { width: 56px; height: 56px; border-radius: 28px; display: grid; place-items: center; flex: none }
+#save { height: 56px; border-radius: 28px; padding: 0 24px; color: var(--on); position: relative; overflow: hidden; min-width: 176px; flex: 1 0 auto }
+#save span { position: relative }
+#save i { position: absolute; inset: 0; background: rgb(255 255 255 / .34); transform: scaleX(0); transform-origin: 0 50%; border-radius: 28px }
+
+.panel { position: absolute; bottom: calc(100% + 0px); right: 0; border-radius: 32px; visibility: hidden; overflow: hidden }
+#tune { width: min(372px, 100%); padding: 12px 4px 12px; max-height: calc(100dvh - 126px); overflow-y: auto; scrollbar-width: none }
+#tune header { all: unset; display: flex; justify-content: space-between; align-items: center; padding: 0 4px 8px 12px }
+#tabs { display: flex; position: relative; background: rgb(0 0 0 / .22); border-radius: 24px; padding: 4px }
+#tabs button { width: 76px; height: 40px; line-height: 40px; border-radius: 20px; position: relative; color: var(--soft); transition: color .2s } #tabs button[aria-selected="true"] { color: #fff }
+#tabs i, .chips i { position: absolute; border-radius: 20px; background: rgb(255 255 255 / .24); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -1px 0 rgb(255 255 255 / .09); transition: transform .5s cubic-bezier(.3,1.45,.5,1), width .4s cubic-bezier(.3,1.3,.5,1), opacity .2s }
+#tabs i { left: 4px; top: 4px; bottom: 4px; width: 76px } [data-tab="tune"] #tabs i { transform: translateX(76px) }
+[data-tab="tune"] #make, [data-tab="make"] #tuning { display: none }
+.chips { display: flex; position: relative; overflow-x: auto; scrollbar-width: none; height: 44px; align-items: center; padding: 0 12px; margin-bottom: 2px }
+.chips.more { mask-image: linear-gradient(90deg, #000 82%, transparent) } .chips.less { mask-image: linear-gradient(90deg, transparent, #000 18%) } .chips.more.less { mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent) }
+.chips i { left: 0; top: 2px; height: 40px }
+.chips button { height: 40px; padding: 0 14px; border-radius: 20px; flex: none; position: relative; color: var(--soft) } .chips button[aria-pressed="true"] { color: #fff }
+#own { transition: opacity .3s } .blank #own { opacity: .35 }
+#colours { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px 6px 16px } #wells { display: flex; gap: 10px }
+#wells label { width: 40px; height: 40px; border-radius: 20px; position: relative; overflow: hidden; cursor: pointer; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .5); transition: transform .4s cubic-bezier(.3,1.6,.5,1) } #wells label:hover { transform: scale(1.12) } #wells label:active { transform: scale(.93) } #wells label:focus-within { outline: 2px solid #fff; outline-offset: 2px }
+#wells input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0 }
+#dye { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center }
+#tune #start { display: none } #tune.blank #start { display: block }
+.turn { display: flex; justify-content: space-between; align-items: center; width: calc(100% - 24px); margin: 2px 12px; padding: 0 4px; height: 52px; border-radius: 20px; text-align: left }
+.turn i { width: 60px; height: 34px; border-radius: 17px; background: rgb(0 0 0 / .3); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); position: relative; transition: background .3s; flex: none }
+.turn i::after { content: ""; position: absolute; left: 4px; top: 4px; width: 32px; height: 26px; border-radius: 13px; background: #fff; transition: transform .5s cubic-bezier(.3,1.5,.5,1), width .3s } .turn:active i::after { width: 38px }
+.turn[aria-checked="true"] i { background: var(--accent) } .turn[aria-checked="true"] i::after { transform: translateX(20px) } .turn[aria-checked="true"]:active i::after { transform: translateX(14px) }
+.slide { transition: opacity .3s } .slide.off { opacity: .4 }
+#plus svg { transition: transform .6s cubic-bezier(.3,1.5,.5,1) } #plus:active svg { transform: rotate(90deg) } #plus.wait svg { animation: spin 1s linear infinite } @keyframes spin { to { transform: rotate(360deg) } }
+h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-height: 1.1 }
+#reset { padding: 0 12px; height: 44px; color: var(--soft); border-radius: 22px }
+.slide { padding: 4px 16px 0; position: relative }
+.slide div { display: flex; justify-content: space-between }
+.slide output { color: var(--soft) }
+.slide canvas { display: block; width: 100%; height: 48px; touch-action: pan-y; cursor: grab }
+.slide input { position: absolute; left: 16px; right: 16px; bottom: 0; width: calc(100% - 32px); height: 48px; opacity: 0; pointer-events: none; margin: 0 }
+.slide input:focus-visible + canvas { outline: 2px solid #fff; border-radius: 24px }
+#tune small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); padding: 6px 16px 6px }
+@media (hover: none) { #tune .keys { display: none } }
+@media (min-width: 1100px) { #dock { max-width: calc(100% - 556px) } }
+@media (prefers-reduced-motion: reduce) { #ui * { transition: none !important; animation: none !important } }
+@media (hover: hover) { #tune .touch { display: none } }
+#save { white-space: nowrap }
+#name { transform-origin: 0 100% }
+#sizes { width: 300px; padding: 8px }
+#sizes button { display: flex; width: 100%; height: 56px; padding: 0 20px; align-items: center; justify-content: space-between; border-radius: 24px; position: relative }
+#sizes small { font-size: 14px; font-weight: 400; color: var(--soft) }
+#pick { position: absolute; left: 8px; right: 8px; top: 0; height: 56px; border-radius: 26px; background: rgb(255 255 255 / .2); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -1px 0 rgb(255 255 255 / .09) }
+#tip, #toast { position: absolute; left: 0; top: 0; height: 44px; line-height: 44px; padding: 0 18px; white-space: nowrap; visibility: hidden; pointer-events: none; font-size: 18px }
+#toast { left: 50%; top: calc(20px + env(safe-area-inset-top)); height: 52px; line-height: 52px; padding: 0 24px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis }
+#sorry { position: fixed; inset: 0; display: none; place-content: center; text-align: center; padding: 28px; font-size: 21px; gap: 20px; justify-items: center }
+#sorry button { height: 56px; padding: 0 28px; border-radius: 28px; background: rgb(255 255 255 / .16) }
+#low, header { transition: none }
+@media (max-width: 700px) {
+  #acts { width: 100%; gap: 8px } .round { width: 48px; height: 48px } #save { min-width: 0; padding: 0 8px; height: 48px; flex: 1 1 0 } #tune { max-height: calc(100dvh - 190px) }
+  #save .long { display: none } #name p { font-size: 16px } #name { padding-bottom: 4px }
+}
+@media (max-width: 380px) { #acts { gap: 6px } .round { width: 44px; height: 44px } #save { height: 44px; padding: 0 4px } }
+@media (max-width: 700px) and (max-height: 780px) { #tune { max-height: calc(100dvh - 232px) } }
+@media (max-height: 560px) { h1 { font-size: clamp(56px, 18vh, 100px) } }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="Live wallpaper. Move the pointer to stir it."></canvas>
+<div id="ui">
+  <header><span>Afterglow</span><claude-share></claude-share></header>
+  <div id="low">
+    <div id="dock" role="group" aria-label="Wallpapers"><div></div></div>
+    <div id="acts">
+      <button class="round" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+      <button class="round" id="mix" aria-label="Shuffle this wallpaper"><svg viewBox="0 0 24 24"><path d="M17 2l3.500 3.500L17 9M20 5.500H8a4.500 4.500 0 0 0-4.500 4.500v1M7 22l-3.500-3.500L7 15M4 18.500h12a4.500 4.500 0 0 0 4.500-4.500v-1"/></svg></button>
+      <button class="round" id="plus" aria-label="New wallpaper"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="round" id="tuneOpen" aria-label="Make and tune" aria-expanded="false" aria-controls="tune"><svg viewBox="0 0 24 24"><path d="M4 7h7M19 7h1M4 17h1M13 17h7M15 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button>
+      <button id="save"><i></i><span></span></button>
+      <button class="round" id="sizeOpen" aria-label="Choose a size" aria-expanded="false" aria-controls="sizes"><svg viewBox="0 0 24 24"><path d="M6 14.500l6-6 6 6"/></svg></button>
+    </div>
+    <div id="name"><h1></h1><p></p></div>
+    <section class="panel" id="tune" aria-label="Make and tune" data-tab="make"><header><div id="tabs" role="tablist"><i></i><button role="tab" data-t="make">Make</button><button role="tab" data-t="tune">Tune</button></div><button id="reset">Reset</button></header>
+      <div id="make"><small id="start">Pick a shape, a bend or a finish to start your own.</small><div id="rows"></div><div id="own"><div id="colours"><div id="wells"></div><button id="dye" aria-label="New colours"><svg viewBox="0 0 24 24"><path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.300 6-10.500 6-10.500zM9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg></button></div><div id="knobs"></div></div></div>
+      <div id="tuning"><div id="slides"></div><button class="turn" id="mouse" role="switch" aria-checked="true"><span><span class="keys">Mouse</span><span class="touch">Touch</span> distortion</span><i></i></button><small class="keys">N makes a new wallpaper. H hides the controls.</small><small class="touch">Double-tap the wallpaper to hide the controls.</small></div></section>
+    <section class="panel" id="sizes" aria-label="Download size"><div id="pick"></div></section>
+  </div>
+  <div id="tip"></div>
+  <div id="toast" role="status"></div>
+</div>
+<div id="sorry" role="alert"></div>
+<script src="data.js"></script>
+<script src="scenes.js"></script>
+<script src="passes.js"></script>
+<script src="maker.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
