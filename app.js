@@ -238,7 +238,7 @@ class Panel {                 // pulled out of the button that opens it, like a 
     const low = $("low").getBoundingClientRect(), f = this.from.getBoundingClientRect(), w = this.el.offsetWidth, h = this.el.offsetHeight;
     const x = clamp(f.left + f.width / 2 - w / 2, low.left, low.right - w); this.el.style.right = "auto"; this.el.style.left = x - low.left + "px"; this.el.style.bottom = low.bottom - f.top + 14 + "px";
     this.box = [x + w / 2, f.top - 14 - h / 2, w / 2, h / 2]; this.v.x > .3 && this.open ? this.tall.goal = h : this.tall.jump(h);
-    const t = $("name").querySelector("h1").getBoundingClientRect(), last = $("name").querySelector("h1").lastElementChild; this.covers = !!last && x < Math.max(last.getBoundingClientRect().right, t.left + 300) && f.top - 14 - h < t.bottom;
+    const t = $("name").querySelector("h1").getBoundingClientRect(), last = $("name").querySelector("h1").lastElementChild, g = $("star").getBoundingClientRect(); this.nears = x + w > g.left - 14 && x < g.right + 14 && f.top - 28 - h < g.bottom; this.covers = !!last && x < Math.max(last.getBoundingClientRect().right, t.left + 300) && f.top - 14 - h < t.bottom;
   }
   set(open) { if (open === this.open) return; if (open) this.place(); this.open = open; this.v.goal = open ? 1 : 0; this.el.classList.toggle("open", open); this.from.setAttribute("aria-expanded", open); this.el.inert = !open; }
   part() {
@@ -605,6 +605,7 @@ function gather(now) {
   if (S > .02) {
     parts.forEach((p, i) => { const r = rects[i]; list.push([[r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2], [Math.min(r.width, r.height) / 2, p.o.still ? .55 : .35, p.o.tint ? 1 : 0, 18]]); });
     for (const p of panels) { const q = p.part(); if (q) list.push(q); }
+    const by = clamp(Math.max(0, ...panels.map(p => p.nears ? p.v.x : 0)) * 2, 0, 1), g = $("star").style; g.opacity = 1 - by; g.visibility = by > .98 ? "hidden" : ""; // and so does the star
     const gone = clamp(Math.max(0, ...panels.map(p => p.covers ? p.v.x : 0)), 0, 1), s = $("name").style; s.opacity = 1 - clamp(gone * 2, 0, 1); s.transform = gone > .002 ? `translateY(${gone * 40}px) scale(${1 - gone * .1})` : ""; // the title makes room for a panel over it
   }
   // the name of what the pointer is over, dripping up out of the dock

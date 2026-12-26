@@ -38,10 +38,11 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #ui button, #ui .panel.open, #dock { pointer-events: auto }
 header { position: absolute; top: calc(20px + env(safe-area-inset-top)); left: 28px; right: 28px; display: flex; justify-content: space-between; align-items: center; font-size: 21px; min-height: 36px }
 header > * { pointer-events: auto }
-#brand { display: flex; align-items: center; gap: 14px }
+#corner { display: flex; align-items: center; gap: 14px }
+@media (min-width: 701px) { #corner { margin-right: -12px } }
 #star { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 15px 0 12px; border-radius: 20px; font-size: 16px; color: #fff; text-decoration: none; background: rgb(0 0 0 / .3); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), inset 0 1px 0 rgb(255 255 255 / .22); transition: background .2s, transform .4s cubic-bezier(.3,1.6,.5,1) } #star svg { width: 19px; height: 19px; transition: fill .2s, transform .5s cubic-bezier(.3,1.6,.5,1) }
 #star:hover { background: rgb(0 0 0 / .44) } #star:hover svg { fill: currentColor; transform: rotate(72deg) } #star:active { transform: scale(.95) } #star:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
-claude-share { --claude-color: #fff; --claude-background: transparent }
+claude-share:not(:defined) { display: none } claude-share { --claude-color: #fff; --claude-background: transparent }
 
 #low { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap-reverse; gap: 12px; align-items: center; justify-content: space-between }
 #name { flex: 1 0 100%; order: 9; padding: 0 12px 8px; }
@@ -128,7 +129,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 <body>
 <canvas id="stage" aria-label="Live wallpaper. Move the pointer to stir it."></canvas>
 <div id="ui">
-  <header><div id="brand"><span>Afterglow</span><a id="star" href="https://github.com/sharknado55/afterglow" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.750 5.700 6.250.850-4.550 4.350 1.100 6.200L12 17.150 6.450 20.100l1.100-6.200L3 9.550l6.250-.850z"/></svg>Star on GitHub</a></div><claude-share></claude-share></header>
+  <header><span>Afterglow</span><div id="corner"><a id="star" href="https://github.com/sharknado55/afterglow" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.750 5.700 6.250.850-4.550 4.350 1.100 6.200L12 17.150 6.450 20.100l1.100-6.200L3 9.550l6.250-.850z"/></svg>Star on GitHub</a><claude-share></claude-share></div></header>
   <div id="low">
     <div id="dock" role="group" aria-label="Wallpapers"><div></div></div>
     <div id="acts">
