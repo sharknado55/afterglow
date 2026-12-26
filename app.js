@@ -256,7 +256,7 @@ const close = () => panels.forEach(p => p.set(false));
 panels.forEach(p => p.from.addEventListener("click", () => { const o = !p.open; close(); p.set(o); if (o && p.el === $("sizes")) flowTo(st.size, true); }));
 
 const shown = new Spring(1, M.follow); let hidden = false;
-function hide(on) { hidden = on; shown.goal = on ? 0 : 1; if (on) { close(); say("Double-click or press H to bring the controls back"); } $("low").inert = on; }
+function hide(on) { hidden = on; shown.goal = on ? 0 : 1; if (on) { close(); say("Double-click or press H to bring the controls back"); } $("low").inert = document.querySelector("#ui > header").inert = on; }
 
 // messages
 const note = new Spring(0, M.pop); let noteEnd = 0;
@@ -482,9 +482,13 @@ function showMaker() {
 }
 function show(t) {
   tab = t; $("tune").dataset.tab = t; for (const b of $("tabs").querySelectorAll("button")) b.setAttribute("aria-selected", b.dataset.t === t);
-  $("tune").scrollTop = 0; sliders.forEach(s => s.fit()); if (panels[0].open) panels[0].place(); showMaker();
+  $("make").scrollTop = $("tuning").scrollTop = 0; sliders.forEach(s => s.fit()); if (panels[0].open) panels[0].place(); showMaker();
 }
 for (const b of $("tabs").querySelectorAll("button")) b.onclick = () => show(b.dataset.t);
+for (const d of [$("make"), $("tuning")]) {            // only what is under the tabs scrolls, and it fades where there is more
+  const ends = () => { d.classList.toggle("up", d.scrollTop > 4); d.classList.toggle("down", d.scrollTop + d.clientHeight < d.scrollHeight - 14); }, see = new ResizeObserver(ends);
+  d.addEventListener("scroll", ends, { passive: true }); for (const e of [d, ...d.children]) see.observe(e);
+}
 $("tuneOpen").addEventListener("click", () => { sliders.forEach(s => s.fit()); showMaker(); });
 function remove() { if (!ready() || !SCENES[st.scene].made || doomed) return; doomed = SCENES[st.scene]; go(st.scene === SCENES.length - 1 ? st.scene - 1 : st.scene + 1, W * .5, H * .9); }
 
