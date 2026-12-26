@@ -1,5 +1,7 @@
 // The wallpapers. Each is one GLSL function: scene(p) gives linear light at p, where p.y runs -1 (top) to 1 (bottom).
-// N(k,p) is smooth noise, pal(t) reads the wallpaper's colours, R[] holds its random numbers and T is flowing time.
+// N(k,p) is smooth noise, pal(t) reads the wallpaper's colours, R[] holds its random numbers.
+// Things move with go(speed) inside a sine, run(speed, period) for anything else that repeats, and sway(speed) where nothing does.
+// On the page all three are just time times speed. In a looping video each one ends where it began (see video.js).
 const BURN = [[0,"#010104"],[.10,"#070414"],[.20,"#1f0a48"],[.33,"#2413a8"],[.48,"#1b3cff"],[.63,"#2389ff"],[.77,"#6cc8ff"],[.89,"#c8f0ff"],[1,"#fbfeff"]];
 
 const COMMON = `#version 300 es
@@ -15,13 +17,26 @@ uniform vec4 R[52];
 uniform vec4 rip[4];
 const float TAU = 6.2831853;
 const vec3 EMBER = vec3(1., .30, .09);
+#ifdef LOOP
+uniform float S, LEN;                  // how far through the loop, 0 to 1, and how long it lasts
+float laps(float c, float per) { float n = c * LEN / per; return abs(n) < .3 ? 0. : sign(n) * max(1., floor(abs(n) + .5)); }
+#define run(c, per) (T * (c) + S * (per) * laps(c, per))
+#define sway(c) (T * (c) + (c) * LEN / TAU * sin(TAU * S))
+#else
+const float S = 0.;
+#define laps(c, per) 0.
+#define run(c, per) (T * (c))
+#define sway(c) (T * (c))
+#endif
+#define go(c) run(c, TAU)
 float ss(float a, float b, float x) { return smoothstep(a, b, x); }
 float gs(float x, float w) { x /= w; return exp(-x * x); }
-float N(int k, vec2 p) {
+float Nd(int k, vec2 p, vec2 d) {      // the same noise while it drifts by d
   float s = 0.;
-  for (int i = 0; i < 7; i++) { vec3 w = W[k * 7 + i]; s += sin(w.x * p.x + w.y * p.y + w.z + T * (float(i) - 3.) * .11); }
+  for (int i = 0; i < 7; i++) { vec3 w = W[k * 7 + i]; s += sin(w.x * p.x + w.y * p.y + w.z + go((float(i) - 3.) * .11 + dot(w.xy, d))); }
   return s * .3402;
 }
+float N(int k, vec2 p) { return Nd(k, p, vec2(0.)); }
 vec2 ax(vec2 p, float deg) { float a = radians(deg), c = cos(a), s = sin(a); return vec2(p.x * c + p.y * s, -p.x * s + p.y * c); }
 vec3 pal(float t) { return pow(textureLod(L, vec2(clamp(t, 0., 1.) * .999 + .0005, .5), 0.).rgb, vec3(2.2)); }
 `;
@@ -59,24 +74,24 @@ void main() {
 const SCENES = [
 { id: "halo", name: "Halo", text: "Light sliding over rings of ribbed glass", accent: "#2f8cff", grain: .03, noise: [1.7], stops: BURN, smooth: .02, at: [.75, .3], glsl: `
 float lit(vec2 p) {
-  float n = N(0, p), d = .8 * p.x - .6 * p.y + .16 * n + .24 * sin(T * .33);
+  float n = N(0, p), d = .8 * p.x - .6 * p.y + .16 * n + .24 * sin(go(.33));
   float b = gs(d + .10, .40) + .50 * gs(d + 1.35, .26) + .60 * gs(d - 1.05, .24);
-  return .05 + b * (.72 + .28 * sin(2.4 * p.x + 3.1 * p.y + n + T * .4));
+  return .05 + b * (.72 + .28 * sin(2.4 * p.x + 3.1 * p.y + n + go(.4)));
 }
 vec3 scene(vec2 p) {
-  vec2 c = vec2(1.32, .78) + M * .10 + .03 * vec2(sin(T * .23), cos(T * .31)), d = p - c;
+  vec2 c = vec2(1.32, .78) + M * .10 + .03 * vec2(sin(go(.23)), cos(go(.31))), d = p - c;
   float r = length(d) + 1e-4, P = .235, q = r / P, i = floor(q), s = q - i, t = s - .5;
   vec2 u = d / r; vec3 o = vec3(0.);
   float glow = clamp(.45 + .75 * (u.x * .8 - u.y * .6), 0., 1.2);
   for (int ch = 0; ch < 3; ch++) {
     float k = ch == 0 ? -.055 : ch == 1 ? 0. : .06;
-    float rr = (i + .5) * P + (t * (2. + 4. * t * t) + k * (1. + 5. * t * t)) * P * 1.25 + .05 * sin(1.9 * i + T * .5);
+    float rr = (i + .5) * P + (t * (2. + 4. * t * t) + k * (1. + 5. * t * t)) * P * 1.25 + .05 * sin(1.9 * i + go(.5));
     float v = lit(c + u * rr);
     v *= (.50 + .62 * pow(s, 1.5)) * (1. - .55 * gs(s, .10));
     v += gs(1. - s, .035) * (.10 + .60 * glow * v);
     o[ch] = pal(v)[ch];
   }
-  float w = .8 * p.x - .6 * p.y + .24 * sin(T * .33);
+  float w = .8 * p.x - .6 * p.y + .24 * sin(go(.33));
   return o + EMBER * gs(s - .93, .035) * (gs(w + .62, .13) * .28 + gs(w - .62, .11) * .22);
 }` },
 { id: "strand", name: "Strand", text: "Sheets of glowing thread, twisted until they burn white", accent: "#3b7bff", grain: .014, noise: [1.1], stops: BURN, smooth: .02, at: [0, 0],
@@ -85,13 +100,13 @@ vec3 scene(vec2 p) {
   vec2 q = ax(p, -14.); float a = q.x, b = q.y, n = N(0, p), v = .10 * gs(b, .8) * (1. + .5 * n), em = 0.;
   for (int k = 0; k < 3; k++) {
     vec4 e = R[k * 2], g = R[k * 2 + 1];
-    float ph = g.y + T * .16 * (k == 1 ? -1. : 1.);
+    float ph = g.y + go(k == 1 ? -.16 : .16);
     float mid = e.x + e.y * sin(e.z * a + ph * 2.), slope = e.y * e.z * cos(e.z * a + ph * 2.);
     float sp = e.w * cos(g.x * a + ph + .35 * sin(1.2 * a)), w = sqrt(sp * sp + .0009), t = (b - mid) / w;
     float t2 = t + .10 * sin(2.6 * a + 2. * t + ph);
     float ins = 1. - ss(.86, 1., abs(t));
     float d = abs(fract(t2 * g.z * .5) - .5) * 2. * w / g.z / sqrt(1. + slope * slope);
-    float depth = .35 + .65 * (.5 + .5 * sin(2.2 * t + 1.5 * a + ph + T * .5)), press = clamp(.10 / w, .25, 2.2);
+    float depth = .35 + .65 * (.5 + .5 * sin(2.2 * t + 1.5 * a + ph + go(.5))), press = clamp(.10 / w, .25, 2.2);
     float lw = max(.0015, px * .55);
     float line = gs(d, lw) * .0015 / lw + .16 * gs(d, .006);
     v += g.w * ins * depth * (line * (.42 + .34 * press) + .16 * press + .05);
@@ -105,12 +120,12 @@ vec3 scene(vec2 p) {
   data: r => [[23,r(0,6),.5,0],[47,r(0,6),.35,0],[91,r(0,6),.25,0],[170,r(0,6),.16,0]].flat(), glsl: `
 vec3 scene(vec2 p) {
   vec2 q = ax(p, -24.); float a = q.x, u = (a + 2.05) / 4., up = clamp(u, 0., 2.);
-  vec2 roll = p - vec2(T * .35, -T * .16);
-  float b = q.y - .03 + (.022 * N(0, roll) + .012 * N(1, roll)) * pow(min(up, 1.), 1.3) * 2.;
-  float c = (a + 1.62) / (.60 + .05 * u) - .06 * sin(T * .7), cell = c - floor(c + .5);
-  float fade = exp(-1.15 * up) * (1. + .06 * sin(T * 7. + c) + .04 * sin(T * 11.3));
+  const vec2 roll = vec2(-.35, .16);
+  float b = q.y - .03 + (.022 * Nd(0, p, roll) + .012 * Nd(1, p, roll)) * pow(min(up, 1.), 1.3) * 2.;
+  float c = (a + 1.62) / (.60 + .05 * u) - .06 * sin(go(.7)), cell = c - floor(c + .5);
+  float fade = exp(-1.15 * up) * (1. + .06 * sin(go(7.) + c) + .04 * sin(go(11.3)));
   float w = .27 * (1. + .13 * cos(TAU * cell)) * max(1. + .55 * u, .3), e = abs(b) / w, th = 0.;
-  for (int i = 0; i < 4; i++) th += R[i].z * sin(R[i].x * b / (1. + .8 * up) + R[i].y + 1.5 * sin(1.3 * a + R[i].x - T * (1.2 + .3 * float(i))));
+  for (int i = 0; i < 4; i++) th += R[i].z * sin(R[i].x * b / (1. + .8 * up) + R[i].y + 1.5 * sin(1.3 * a + R[i].x - go(1.2 + .3 * float(i))));
   float body = 1. / (1. + exp((e - .95) * 6.));
   float v = body * (.36 + .07 * th) * (.5 + .5 * fade) + .30 * gs(e, 1.75) * (1. + .25 * th) + .22 * gs(e - .97, .10) * (.6 + .4 * fade);
   float x = abs(e - 1.75 * abs(cell));
@@ -125,7 +140,7 @@ vec3 scene(vec2 p) {
   stops: [[0,"#03060c"],[.10,"#041a1e"],[.24,"#0a6a5e"],[.36,"#3fd6ac"],[.46,"#e6fbe0"],[.54,"#ffd99a"],[.63,"#f58a6a"],[.73,"#c23f86"],[.84,"#4a2690"],[.93,"#0c0f38"],[1,"#03060c"]], at: [0, 0], glsl: `
 float hill(vec2 p) {
   vec2 q = p + .50 * vec2(N(0, p), N(1, p + 3.));
-  q += .22 * vec2(sin(2.3 * q.y + T * .21), cos(2.6 * q.x - T * .17));
+  q += .22 * vec2(sin(2.3 * q.y + go(.21)), cos(2.6 * q.x - go(.17)));
   return N(2, q) + .20 * N(3, q);
 }
 vec3 scene(vec2 p) {
@@ -133,7 +148,7 @@ vec3 scene(vec2 p) {
   vec2 g = vec2(hill(p + vec2(e, 0.)) - h, hill(p + vec2(0., e)) - h) / e;
   vec3 n = normalize(vec3(-g * .55, 1.));
   float side = dot(n.xy, normalize(vec2(-.5, -.8)));
-  float t = .55 * h + .30 * side + .07 * p.x + T * .02;
+  float t = .55 * h + .30 * side + .07 * p.x + sway(.02);
   vec3 film = pal(fract(t)), under = pal(fract(t + .18));
   float lit = ss(-.45, .55, side);
   float spec = pow(clamp(dot(n, normalize(vec3(-.46, -.62, .64))), 0., 1.), 34.);
@@ -145,9 +160,9 @@ vec3 scene(vec2 p) {
 float hair(float t, float c, float w) { return gs(t - c, w) + .25 * (t < c ? gs(t - c, w * 9.) : 0.); }
 vec3 scene(vec2 p) {
   float w1 = N(0, p), w2 = N(1, p); vec2 q = ax(p, 37.); float a = q.x + .10 * N(2, p), b = q.y;
-  float ph = 5. * b + 1.25 * w1 + .5 * a + T * .22, fp = ph + .22 * sin(ph);
+  float still = 5. * b + 1.25 * w1 + .5 * a, ph = still + go(.22), fp = ph + .22 * sin(ph);
   float h = a + (.80 + .30 * w2) * sin(fp) + .26 * w1;
-  float t = h * (.46 + .05 * w2) + .17 * N(3, p) + .10 + .085 * sin(.5 * ph + 1.3 * a + 1.5 * w2) - T * .03;
+  float t = h * (.46 + .05 * w2) + .17 * N(3, p) + .10 + .085 * sin(.5 * still + go(.11) + 1.3 * a + 1.5 * w2) - sway(.03);
   float tip = gs(cos(fp), .36);
   t += .0035 * sin(95. * t + 6. * w2) * gs(sin(1.7 * w1 + 2.2 * t), .5);
   float f = fract(t), m = .012 * w1;
@@ -163,17 +178,17 @@ vec3 scene(vec2 p) {
   vec2 q = ax(p, 28.); float n = N(0, p), a = q.x, b = q.y + .05 * n, v = 0.;
   for (int k = 0; k < 21; k++) {
     vec4 e = R[k * 2], g = R[k * 2 + 1]; float K = float(k);
-    float body = clamp((e.y + .16 * sin(T * .45 + K * 1.7) - a) / e.z, 0., 1.);
+    float body = clamp((e.y + .16 * sin(go(.45) + K * 1.7) - a) / e.z, 0., 1.);
     if (body <= 0.) continue;
-    float d = g.z * (b - e.x - .03 * sin(T * .31 + K * 2.3) - g.y * a - .05 * a * a * sin(K));
-    float soft = .010 + .035 * body * (.5 + .5 * sin(1.3 * a + K + T * .4));
+    float d = g.z * (b - e.x - .03 * sin(go(.31) + K * 2.3) - g.y * a - .05 * a * a * sin(K));
+    float soft = .010 + .035 * body * (.5 + .5 * sin(1.3 * a + K + go(.4)));
     if (d < -soft) continue;
     float U = max(d, 0.) / (e.w * (.12 + .88 * pow(body, .7)));
-    float env = ss(0., .25, body) * (1. - .6 * ss(.6, 1., body)) * (k % 3 == 0 ? 1. + .55 * gs(body - .42 - .2 * sin(T * .5 + K), .16) : 1.);
-    float arc = 1. + (.13 + .10 * sin(K)) * sin((a + 2.6 * d - 1.4 * d * d) * 21. + 3. * n + K * 2.1 - T * 1.1) * ss(.15, 1., U);
+    float env = ss(0., .25, body) * (1. - .6 * ss(.6, 1., body)) * (k % 3 == 0 ? 1. + .55 * gs(body - .42 - .2 * sin(go(.5) + K), .16) : 1.);
+    float arc = 1. + (.13 + .10 * sin(K)) * sin((a + 2.6 * d - 1.4 * d * d) * 21. + 3. * n + K * 2.1 - go(1.1)) * ss(.15, 1., U);
     v += g.x * ss(-soft, soft * .6, d) * (.62 * exp(-U * 1.3) + .55 * exp(-U * 9.)) * env * arc;
   }
-  float haze = .5 + .5 * sin(2.6 * p.x - 1.1 * p.y + 1.8 * n - T * .3);
+  float haze = .5 + .5 * sin(2.6 * p.x - 1.1 * p.y + 1.8 * n - go(.3));
   v = v * (.45 + .75 * haze) + .10 * haze;
   v *= 1. - .6 * ss(.8, 2.2, p.x + .35 * p.y);
   for (int k = 0; k < 9; k++) {
@@ -186,9 +201,9 @@ vec3 scene(vec2 p) {
   stops: [[0,"#020308"],[.10,"#050a18"],[.19,"#0c2a9c"],[.25,"#1c5cd8"],[.32,"#3cc4dc"],[.40,"#d4e4e2"],[.50,"#e4e2de"],[.57,"#ecd860"],[.65,"#e08a2c"],[.74,"#cc4218"],[.83,"#5c1a0c"],[.91,"#170a06"],[1,"#060302"]], glsl: `
 vec3 scene(vec2 p) {
   vec2 z = ax(p, 50.); float a = z.x, b = z.y, n = N(0, p), P = .66;
-  float wave = .085 * sin(6.3 * a + .9 * b + .35 * n - T * .5), q = (b + wave) / P + .12, i = floor(q), m = q - i - .5;
+  float wave = .085 * sin(6.3 * a + .9 * b + .35 * n - go(.5)), q = (b + wave) / P + .12, i = floor(q), m = q - i - .5;
   float s = m * 2. / .74, e = abs(s), line = m - wave / P * 1.55;
-  float off = .13 * sin(i * 2.4 + .6 + T * .25) + .13 * n + .13 * sin(1.5 * a + i * 1.9 + T * .35);
+  float off = .13 * sin(i * 2.4 + .6 + go(.25)) + .13 * n + .13 * sin(1.5 * a + i * 1.9 + go(.35));
   float bend = pow(min(e, 1.), 14.) * sign(s); vec3 o;
   for (int c = 0; c < 3; c++) { float d = c == 0 ? -.010 : c == 1 ? 0. : .012; o[c] = pal(.5 - .92 * line + off + d + bend * (.42 + d * 6.))[c]; }
   float aa = max(.015, px * 6.);
@@ -203,10 +218,10 @@ vec3 scene(vec2 p) {
   vec2 q = ax(p, -28.); float a = q.x, b = q.y; vec3 c = pal(.10 + .10 * ss(-1., 1., a));
   for (int i = 0; i < 8; i++) {
     vec4 r = R[i]; float K = float(i);
-    float x = r.z * a + r.w + T * (.14 + .02 * K), edge = r.x + r.y * sin(x) + .06 * N(0, p + K * 2.);
+    float x = r.z * a + r.w + go(.14 + .02 * K), edge = r.x + r.y * sin(x) + .06 * N(0, p + K * 2.);
     float slope = r.y * r.z * cos(x), d = (b - edge) / sqrt(1. + slope * slope), w = max(px * 1.2, .002);
     c *= 1. - .62 * exp(min(d, 0.) * 6.5) * step(d, w);
-    float glow = .55 + .45 * sin(1.4 * a + K * 1.3 + T * .4), D = max(d, 0.);
+    float glow = .55 + .45 * sin(1.4 * a + K * 1.3 + go(.4)), D = max(d, 0.);
     float v = .13 + .035 * K * .6 + .56 * glow * exp(-D * 3.4) + .20 * exp(-D * 1.1) + .34 * glow * exp(-D * 42.) - .10 * slope;
     v += .035 * sin(9. * D + 3. * N(1, p * .6 + K));
     c = mix(c, pal(v), ss(-w, w, d));
@@ -219,10 +234,10 @@ float beam(float p) { float f = fract(p / TAU); return ss(0., .62, f) * (1. - ss
 vec3 scene(vec2 p) {
   vec2 q = ax(p, -33.); float a = q.x, b = q.y + .035 * a * a + .012 * sin(2. * a), P = .385;
   float z = b / P + .22, i = floor(z), s = z - i; int k = clamp(int(i) + 32, 0, 63);
-  vec2 g = (p + M * .12 - vec2(-.60 + .2 * sin(T * .21), .02 + .10 * p.x)) / vec2(1.55, .74);
+  vec2 g = (p + M * .12 - vec2(-.60 + .2 * sin(go(.21)), .02 + .10 * p.x)) / vec2(1.55, .74);
   float env = ss(.42, 1.75, length(g)) * .95 + .22 * ss(.25, 1., -p.y);
   float fall = a + .65 * s * P;
-  float b1 = beam(4.1 * (fall + .16 * s * s) + 2. * i + 1.9 - T * .45), b2 = beam(-8.5 * (fall - .22 * s) + R[k / 4][k % 4] - T * .6);
+  float b1 = beam(4.1 * (fall + .16 * s * s) + 2. * i + 1.9 - go(.45)), b2 = beam(-8.5 * (fall - .22 * s) + R[k / 4][k % 4] - go(.6));
   float m = sin(1.1 * i + .8 * a), v = env * (.10 + .92 * b1 * (.55 + .45 * m * m) + .34 * b2);
   v *= (.50 + .62 * pow(s, 1.2)) * (1. - .55 * gs(s - .04, .10));
   v += (gs(s, .020) * .55 + gs(1. - s, .050)) * (.10 + .62 * ss(.05, 1., env * (.55 + .5 * N(0, p)) + .10));
@@ -234,15 +249,15 @@ vec3 scene(vec2 p) {
     for (let i = 0; i < 15; i++) { const thin = i > 11, y = -1.5 + 2.9 * ((i * 7) % 15) / 14; d.push(i % 2 ? r(1, 2) : r(-1.7, .2), y + r(-.1, .1), r(.55, 1.1), thin ? .018 : r(.06, .24) * (Math.abs(y) > 1 ? 1.4 : .8), thin ? .45 : r(.5, 1.1), 0, 0, 0); } return d; }, glsl: `
 vec3 scene(vec2 p) {
   vec2 q = ax(p, -23.); float a = q.x, b = q.y + .035 * a * abs(a) + .03 * N(0, p * .7), off = 0.;
-  for (int i = 0; i < 5; i++) { vec4 k = R[i]; off += k.z * sin(k.x * b + k.y + .4 * sin(k.x * .37 * b) + T * (.35 + .12 * float(i))); }
+  for (int i = 0; i < 5; i++) { vec4 k = R[i]; off += k.z * sin(k.x * b + k.y + .4 * sin(k.x * .37 * b) + go(.35 + .12 * float(i))); }
   float fan = ss(-1.05, -.2, b), sa = a + off * (.25 + .95 * fan);
   sa += .085 * sin(170. * b + 7. * sin(4. * b)) * gs(b - .12 - .25 * a, .30) * fan;
   float v = 0.;
   for (int i = 0; i < 15; i++) {
     vec4 e = R[5 + i * 2]; float g = R[6 + i * 2].x, y = (b - e.y) / e.w;
-    v += g * exp(-pow(abs(sa - e.x - .16 * sin(T * .6 + float(i) * 1.9)) / e.z, 2.6) - y * y);
+    v += g * exp(-pow(abs(sa - e.x - .16 * sin(go(.6) + float(i) * 1.9)) / e.z, 2.6) - y * y);
   }
-  float st = .5 + .5 * sin(13. * b + 2.2 * sin(5.3 * b + 1.) + T * .2);
+  float st = .5 + .5 * sin(13. * b + 2.2 * sin(5.3 * b + 1.) + go(.2));
   v += .30 * fan * (1. - ss(-1.3, .75, sa - .9 * b)) * pow(st, 1.5) + .16 * fan * ss(.7, 1.9, sa) * st;
   return pal(v * .92);
 }` },
@@ -253,12 +268,12 @@ vec3 scene(vec2 p) {
   vec2 q = ax(p, -16.); vec3 c = pal(.05 + .05 * N(0, p));
   for (int i = 0; i < 4; i++) {
     vec4 r = R[i]; float K = float(i), x = q.x + .10 * N(1, q * .5 + K);
-    float f = r.z * x + r.w + T * .22, fold = x + .34 * sin(f) + .10 * sin(2.7 * f + T * .3);
-    float hem = r.x + r.y * sin(f + .8) + .05 * sin(3.1 * f), d = hem - q.y, D = max(d, 0.);
-    float dens = 1. / (.35 + abs(1. + .34 * r.z * cos(f) + .27 * r.z * cos(2.7 * f + T * .3)));
-    float ray = .62 + .22 * sin(fold * 41. + K) + .16 * sin(fold * 97. + 2. * K + T);
+    float base = r.z * x + r.w, f = base + go(.22), g = 2.7 * base + go(.894), fold = x + .34 * sin(f) + .10 * sin(g);
+    float hem = r.x + r.y * sin(f + .8) + .05 * sin(3.1 * base + go(.682)), d = hem - q.y, D = max(d, 0.);
+    float dens = 1. / (.35 + abs(1. + .34 * r.z * cos(f) + .27 * r.z * cos(g)));
+    float ray = .62 + .22 * sin(fold * 41. + K) + .16 * sin(fold * 97. + 2. * K + go(1.));
     float I = ss(-.01, .05, d) * exp(-D * (1.5 + .5 * sin(fold * 9.))) * ray * dens * (.62 - .07 * K);
-    I *= .55 + .45 * sin(x * 1.7 + K * 2. - T * .3);
+    I *= .55 + .45 * sin(x * 1.7 + K * 2. - go(.3));
     vec3 tone = pal(clamp(.80 - D * .52, .2, .8));
     c += tone * I * .95 + vec3(.75, 1., .85) * gs(d - .02, .022) * I * .55;
   }
@@ -266,7 +281,7 @@ vec3 scene(vec2 p) {
 }` },
 { id: "prism", name: "Prism", text: "White rings split into a spectrum", accent: "#5b6cff", grain: .03, noise: [1.6], stops: BURN, smooth: .02, at: [0, 0], glsl: `
 vec2 rings(float a, float b) {
-  vec2 p = ax(vec2(a, b), 45.) + .05 * vec2(sin(T * .4), cos(T * .33)); float n = N(0, p), br = .04 * sin(T * .5);
+  vec2 p = ax(vec2(a, b), 45.) + .05 * vec2(sin(go(.4)), cos(go(.33))); float n = N(0, p), br = .04 * sin(go(.5));
   float r1 = length((p - vec2(-.12, .02)) / vec2(1.22, .98)) + .11 * n + br, r2 = length((p - vec2(.10, .05)) / vec2(.72, .60)) - .08 * n - br;
   float r3 = length(p - vec2(2.35, 1.1)) + .05 * n;
   return vec2(gs(r1 - 1., .085) + gs(r3 - .82, .09), gs(r2 - 1., .060));
@@ -274,7 +289,7 @@ vec2 rings(float a, float b) {
 vec3 scene(vec2 p) {
   vec2 z = ax(p, -45.); float a = z.x, P = .60, q = z.y / P + .42, i = floor(q), s = (q - i) * 2. - 1., c = (i + .08) * P;
   float f = fract(q * 20.); f = min(f, 1. - f); float rib = 1. - ss(0., max(.045, px * 25.), f);
-  float A = .80 * a + .14 * sin(i * 2.1 + .5 + T * .3) + .10 * s * s, B = .8 * c + .5 * P * (2.5 * s + .5 * s * s * s * s * s) + rib * .16;
+  float A = .80 * a + .14 * sin(i * 2.1 + .5 + go(.3)) + .10 * s * s, B = .8 * c + .5 * P * (2.5 * s + .5 * s * s * s * s * s) + rib * .16;
   vec3 rgb = vec3(0.), sum = vec3(0.);
   for (int k = 0; k < 9; k++) {
     float l = float(k) / 8.; vec3 w = vec3(gs(l - .08, .30) + .25 * gs(l - 1., .13), gs(l - .47, .24), gs(l - .86, .25));
@@ -282,7 +297,7 @@ vec3 scene(vec2 p) {
     rgb += (r.x + r.y * vec3(.30, .13, .80)) * w; sum += w;
   }
   rgb /= sum; vec3 o = pow(max(rgb, 0.), vec3(1.9, 1.75, 1.05)); o.b += .02 * rgb.b;
-  float e = 1. - abs(s), seam = gs(e - .035, .028) * clamp(gs(sin(1.05 * a + 1.9 * i + .6 - T * .5), .30) - .02, 0., 1.);
+  float e = 1. - abs(s), seam = gs(e - .035, .028) * clamp(gs(sin(1.05 * a + 1.9 * i + .6 - go(.5)), .30) - .02, 0., 1.);
   o = o * (1. - .75 * gs(e, .05)) + seam * vec3(.55, .66, .95);
   return o + rib * (.012 + .05 * clamp(N(0, p + vec2(3., 0.)), 0., 1.)) * vec3(.35, .5, 1.);
 }` },

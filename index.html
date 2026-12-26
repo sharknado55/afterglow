@@ -55,17 +55,17 @@ h1 span { display: inline-block; will-change: transform; transform-origin: 50% 9
 
 #acts { display: flex; gap: 12px; align-items: center }
 .round { width: 56px; height: 56px; border-radius: 28px; display: grid; place-items: center; flex: none }
-#save { height: 56px; border-radius: 28px; padding: 0 24px; color: var(--on); position: relative; overflow: hidden; min-width: 176px; flex: 1 0 auto }
+#save { height: 56px; border-radius: 28px; padding: 0 24px; color: var(--on); position: relative; overflow: hidden; min-width: 196px; flex: 1 0 auto }
 #save span { position: relative }
 #save i { position: absolute; inset: 0; background: rgb(255 255 255 / .34); transform: scaleX(0); transform-origin: 0 50%; border-radius: 28px }
 
 .panel { position: absolute; bottom: calc(100% + 0px); right: 0; border-radius: 32px; visibility: hidden; overflow: hidden }
 #tune { width: min(372px, 100%); padding: 12px 4px 12px; max-height: calc(100dvh - 126px); overflow-y: auto; scrollbar-width: none }
 #tune header { all: unset; display: flex; justify-content: space-between; align-items: center; padding: 0 4px 8px 12px }
-#tabs { display: flex; position: relative; background: rgb(0 0 0 / .22); border-radius: 24px; padding: 4px }
-#tabs button { width: 76px; height: 40px; line-height: 40px; border-radius: 20px; position: relative; color: var(--soft); transition: color .2s } #tabs button[aria-selected="true"] { color: #fff }
-#tabs i, .chips i { position: absolute; border-radius: 20px; background: rgb(255 255 255 / .24); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -1px 0 rgb(255 255 255 / .09); transition: transform .5s cubic-bezier(.3,1.45,.5,1), width .4s cubic-bezier(.3,1.3,.5,1), opacity .2s }
-#tabs i { left: 4px; top: 4px; bottom: 4px; width: 76px } [data-tab="tune"] #tabs i { transform: translateX(76px) }
+.tabs { --w: 76px; display: flex; position: relative; background: rgb(0 0 0 / .22); border-radius: 24px; padding: 4px }
+.tabs button { width: var(--w); height: 40px; line-height: 40px; border-radius: 20px; position: relative; color: var(--soft); transition: color .2s } .tabs button[aria-selected="true"] { color: #fff }
+.tabs i, .chips i { position: absolute; border-radius: 20px; background: rgb(255 255 255 / .24); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -1px 0 rgb(255 255 255 / .09); transition: transform .5s cubic-bezier(.3,1.45,.5,1), width .4s cubic-bezier(.3,1.3,.5,1), opacity .2s }
+.tabs i { left: 4px; top: 4px; bottom: 4px; width: var(--w) } [data-tab="tune"] #tabs i, [data-kind="video"] #kinds i { transform: translateX(100%) } [data-kind="live"] #kinds i { transform: translateX(200%) }
 [data-tab="tune"] #make, [data-tab="make"] #tuning { display: none }
 .chips { display: flex; position: relative; overflow-x: auto; scrollbar-width: none; height: 44px; align-items: center; padding: 0 12px; margin-bottom: 2px }
 .chips.more { mask-image: linear-gradient(90deg, #000 82%, transparent) } .chips.less { mask-image: linear-gradient(90deg, transparent, #000 18%) } .chips.more.less { mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent) }
@@ -100,9 +100,13 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 #save { white-space: nowrap } #tuning small a { color: #fff; font-weight: 600; pointer-events: auto }
 #name { transform-origin: 0 100% }
 #sizes { width: 300px; padding: 8px }
-#sizes button { display: flex; width: 100%; height: 56px; padding: 0 20px; align-items: center; justify-content: space-between; border-radius: 24px; position: relative }
-#sizes small { font-size: 14px; font-weight: 400; color: var(--soft) }
-#pick { position: absolute; left: 8px; right: 8px; top: 0; height: 56px; border-radius: 26px; background: rgb(255 255 255 / .2); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -1px 0 rgb(255 255 255 / .09) }
+#kinds { --w: 92px; margin-bottom: 8px }
+#list { position: relative }
+#list button { display: flex; width: 100%; height: 56px; padding: 0 20px; align-items: center; justify-content: space-between; border-radius: 24px; position: relative }
+#sizes small { font-size: 14px; font-weight: 400; color: var(--soft) } #sizes > small { display: block; padding: 6px 20px 8px } #sizes .turn { width: 100%; margin: 4px 0 0; padding: 0 12px 0 20px }
+[data-kind="live"] #list, [data-kind="picture"] .video, [data-kind="live"] .video, #sizes:not([data-kind="live"]) .live { display: none !important }
+.alone #ui { display: none }
+#pick { position: absolute; left: 0; right: 0; top: 0; height: 56px; border-radius: 26px; background: rgb(255 255 255 / .2); box-shadow: inset 0 1px 0 rgb(255 255 255 / .34), inset 0 -1px 0 rgb(255 255 255 / .09) }
 #tip, #toast { position: absolute; left: 0; top: 0; height: 44px; line-height: 44px; padding: 0 18px; white-space: nowrap; visibility: hidden; pointer-events: none; font-size: 18px }
 #toast { left: 50%; top: calc(20px + env(safe-area-inset-top)); height: 52px; line-height: 52px; padding: 0 24px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis }
 #sorry { position: fixed; inset: 0; display: none; place-content: center; text-align: center; padding: 28px; font-size: 21px; gap: 20px; justify-items: center }
@@ -132,10 +136,13 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
       <button class="round" id="sizeOpen" aria-label="Choose a size" aria-expanded="false" aria-controls="sizes"><svg viewBox="0 0 24 24"><path d="M6 14.500l6-6 6 6"/></svg></button>
     </div>
     <div id="name"><h1></h1><p></p></div>
-    <section class="panel" id="tune" aria-label="Make and tune" data-tab="make"><header><div id="tabs" role="tablist"><i></i><button role="tab" data-t="make">Make</button><button role="tab" data-t="tune">Tune</button></div><button id="reset">Reset</button></header>
+    <section class="panel" id="tune" aria-label="Make and tune" data-tab="make"><header><div class="tabs" id="tabs" role="tablist"><i></i><button role="tab" data-t="make">Make</button><button role="tab" data-t="tune">Tune</button></div><button id="reset">Reset</button></header>
       <div id="make"><small id="start">Pick a shape, a bend or a finish to start your own.</small><div id="rows"></div><div id="own"><div id="colours"><div id="wells"></div><button id="dye" aria-label="New colours"><svg viewBox="0 0 24 24"><path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.300 6-10.500 6-10.500zM9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg></button></div><div id="knobs"></div></div></div>
       <div id="tuning"><div id="slides"></div><button class="turn" id="mouse" role="switch" aria-checked="true"><span><span class="keys">Mouse</span><span class="touch">Touch</span> distortion</span><i></i></button><button class="turn" id="sound" role="switch" aria-checked="true"><span>Sound</span><i></i></button><small class="keys">N: new wallpaper. M: sound. H: hide the controls. <a href="https://sharknado55.github.io/afterglow/gallery.html">Gallery</a></small><small class="touch">Double-tap the wallpaper to hide the controls. <a href="https://sharknado55.github.io/afterglow/gallery.html">Gallery</a></small></div></section>
-    <section class="panel" id="sizes" aria-label="Download size"><div id="pick"></div></section>
+    <section class="panel" id="sizes" aria-label="Download" data-kind="picture"><div class="tabs" id="kinds" role="tablist"><i></i><button role="tab" data-k="picture">Picture</button><button role="tab" data-k="video">Video</button><button role="tab" data-k="live">Live</button></div>
+      <div id="list"><div id="pick"></div></div>
+      <button class="turn video" id="fps" role="switch" aria-checked="true"><span>60 fps</span><i></i></button><small class="video" id="loop"></small>
+      <small class="live">For Windows: copy the link and add it in Lively Wallpaper. It never repeats, and it still moves with your mouse.</small><button class="turn live" id="every" role="switch" aria-checked="false"><span>New one every 10 min</span><i></i></button></section>
   </div>
   <div id="tip"></div>
   <div id="toast" role="status"></div>
@@ -146,6 +153,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 <script src="scenes.js"></script>
 <script src="passes.js"></script>
 <script src="maker.js"></script>
+<script src="video.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

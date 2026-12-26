@@ -60,7 +60,7 @@ const SIZES = [
   { id: "4k", name: "4K", w: 3840, h: 2160 }, { id: "2k", name: "2K", w: 2560, h: 1440 },
   { id: "hd", name: "Full HD", w: 1920, h: 1080 }, { id: "phone", name: "Phone", say: "for phone", w: 1440, h: 3120 },
 ];
-const st = { scene: 0, size: LITE ? 3 : 0, paused: false, seeds: SCENES.map(() => 0), mouse: true, met: false };
+const st = { scene: 0, size: LITE ? 3 : 0, kind: "picture", fps: 60, every: false, paused: false, seeds: SCENES.map(() => 0), mouse: true, met: false };
 const FIRST = SCENES.length, ROOM = BEADS - FIRST;      // the presets come first, then up to ROOM made wallpapers
 for (const p of PARAMS) st[p.id] = p.start;
 const soft = {}; for (const p of PARAMS) soft[p.id] = new Spring(p.start, M.calm);
@@ -208,7 +208,7 @@ canvas.addEventListener("pointerdown", e => {
 });
 for (const n of ["pointerup", "pointercancel"]) canvas.addEventListener(n, e => { ptr.down = false; if (e.pointerType !== "mouse") ptr.on = false; });
 root.addEventListener("pointerleave", () => { ptr.on = false; });
-canvas.addEventListener("dblclick", () => hide(!hidden));
+canvas.addEventListener("dblclick", () => LIVE || hide(!hidden));
 
 const ghost = { x: 0, y: 0 };
 function stir(dt, now) {
@@ -260,7 +260,7 @@ function hide(on) { hidden = on; shown.goal = on ? 0 : 1; if (on) { close(); say
 
 // messages
 const note = new Spring(0, M.pop); let noteEnd = 0;
-function say(text, ms = 3200) { const t = $("toast"); t.textContent = text; note.goal = 1; note.v += 3; noteEnd = performance.now() + ms; }
+function say(text, ms = 3200) { if (LIVE) return; const t = $("toast"); t.textContent = text; note.goal = 1; note.v += 3; noteEnd = performance.now() + ms; }
 
 // ---------- dock ----------
 const dock = $("dock"), row = dock.firstElementChild;
@@ -332,8 +332,8 @@ const ready = () => !busy && !next && trip.v.x > .6;
 function fresh(part) {
   if (!ready()) return; const s = part ? dress({ ...roll(), ...part }) : ahead || dress(roll()), r = $("plus").getBoundingClientRect(); if (!part) ahead = null;
   if (SCENES.length - FIRST >= ROOM) drop(SCENES.findIndex((o, i) => o.made && i !== st.scene && i !== trip.from));
-  add(s); go(SCENES.length - 1, r.left + r.width / 2, r.top + r.height / 2); next.judge = true; showMaker();
-  if (!st.met) { st.met = true; setTimeout(() => say("Shape it yourself in Make", 4200), 1500); }
+  add(s); LIVE ? go(SCENES.length - 1, W * Math.random(), H * Math.random()) : go(SCENES.length - 1, r.left + r.width / 2, r.top + r.height / 2); next.judge = true; showMaker();
+  if (!st.met && !LIVE) { st.met = true; setTimeout(() => say("Shape it yourself in Make", 4200), 1500); }
 }
 function change(part, x, y) {          // the current made wallpaper with something else about it, or a new one started from a preset
   const now = next?.swap?.s.made || SCENES[next ? next.i : st.scene].made; if (!now) return fresh(part); if (busy) return;
@@ -366,10 +366,11 @@ function colour() {
 }
 const step = d => go((( next ? next.i : st.scene) + d + SCENES.length) % SCENES.length, d > 0 ? W * .92 : W * .08, H * .5);
 let rolled = 0;
-canvas.addEventListener("wheel", e => { e.preventDefault(); const n = performance.now(); if (n - rolled < 520 || Math.abs(e.deltaY) + Math.abs(e.deltaX) < 8) return; rolled = n; step(e.deltaY + e.deltaX > 0 ? 1 : -1); }, { passive: false });
+canvas.addEventListener("wheel", e => { e.preventDefault(); if (LIVE) return; const n = performance.now(); if (n - rolled < 520 || Math.abs(e.deltaY) + Math.abs(e.deltaX) < 8) return; rolled = n; step(e.deltaY + e.deltaX > 0 ? 1 : -1); }, { passive: false });
 dock.addEventListener("wheel", e => { if (dock.scrollWidth > dock.clientWidth && !e.deltaX) { e.preventDefault(); dock.scrollLeft += e.deltaY; } }, { passive: false });
 addEventListener("hashchange", () => { const i = fromHash(); if (i >= 0) go(i); });
 addEventListener("keydown", e => {
+  if (LIVE) return;
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input")) { if (e.key === "Escape") close(); return; }
   if (e.key === "ArrowRight" || e.key === "ArrowDown") step(1); else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(-1);
   else if (e.key === "h" || e.key === "H") hide(!hidden); else if (e.key === "n" || e.key === "N") fresh(); else if (e.key === "m" || e.key === "M") { sound(!sfx.on); say(sfx.on ? "Sound on" : "Sound off", 1400); } else if (e.key === "Escape") { const p = panels.find(p => p.open); close(); p?.from.focus(); }
@@ -489,11 +490,23 @@ function remove() { if (!ready() || !SCENES[st.scene].made || doomed) return; do
 const pickF = new Spring(0, M.front), pickB = new Spring(0, M.back);
 const flowTo = (i, jump) => { for (const s of [pickF, pickB]) jump ? s.jump(i) : s.goal = i; };
 SIZES.forEach((s, i) => {
-  const b = document.createElement("button"), t = document.createElement("small"); b.textContent = s.name; t.textContent = `${s.w} × ${s.h}`; b.append(t); $("sizes").append(b);
-  b.onclick = () => { st.size = i; flowTo(i); label(); keep(); setTimeout(close, 260); };
+  const b = document.createElement("button"), t = document.createElement("small"); b.textContent = s.name; t.textContent = `${s.w} × ${s.h}`; b.append(t); $("list").append(b);
+  b.onclick = () => { st.size = i; flowTo(i); label(); keep(); if (st.kind === "picture") setTimeout(close, 260); };
 });
 const long = matchMedia("(min-width: 701px)");
-function label(text) { $("save").lastElementChild.innerHTML = text || (long.matches ? "Download " + (SIZES[st.size].say || SIZES[st.size].name) : (SIZES[st.size].say ? "Save" : "Save " + SIZES[st.size].name.replace("Full ", ""))); $("save").setAttribute("aria-label", text || "Download " + (SIZES[st.size].say || SIZES[st.size].name)); [...$("sizes").querySelectorAll("button")].forEach((b, i) => b.setAttribute("aria-pressed", i === st.size)); }
+const seconds = () => SIZES[st.size].id === "phone" ? 14 : 20;      // some phones take no more than 15 seconds
+function label(text) {
+  const s = SIZES[st.size], L = long.matches, says = st.kind === "live" ? (L ? "Copy live link" : "Copy link") : st.kind === "video" ? (L ? "Download video" : "Save video") : L ? "Download " + (s.say || s.name) : s.say ? "Save" : "Save " + s.name.replace("Full ", "");
+  $("save").lastElementChild.textContent = text || says; $("save").setAttribute("aria-label", text || (st.kind === "live" ? "Copy live link" : `Download ${s.say || s.name}${st.kind === "video" ? " video" : ""}`));
+  [...$("list").querySelectorAll("button")].forEach((b, i) => b.setAttribute("aria-pressed", i === st.size)); $("loop").textContent = `A ${seconds()} second loop at ${st.fps} fps`;
+}
+function choose(kind) {        // a picture, a looping video or a link to the live wallpaper
+  st.kind = kind; $("sizes").dataset.kind = kind; for (const b of $("kinds").querySelectorAll("button")) b.setAttribute("aria-selected", b.dataset.k === kind);
+  $("fps").setAttribute("aria-checked", st.fps === 60); $("every").setAttribute("aria-checked", st.every); label(); if (panels[1].open) panels[1].place();
+}
+for (const b of $("kinds").querySelectorAll("button")) b.onclick = () => { if (!busy) { choose(b.dataset.k); keep(); } };
+$("fps").onclick = () => { st.fps = st.fps === 60 ? 30 : 60; choose(st.kind); keep(); };
+$("every").onclick = () => { st.every = !st.every; choose(st.kind); keep(); };
 long.addEventListener("change", () => label());
 
 // ---------- downloads: the frame on screen, drawn again in tiles at full size ----------
@@ -512,39 +525,64 @@ async function render(size, tell = () => {}) {
   for (const t of [big, small]) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("png")), "image/png"));
 }
-$("save").onclick = async () => {
-  if (busy || next || trip.v.x < .98) return;
-  if (inside && !downloads) return say("Downloads aren't available in this view. Sign in to Claude and open the page again.", 5200);
-  busy = true; close(); const size = SIZES[st.size], name = `afterglow-${SCENES[st.scene].name.toLowerCase().replace("é", "e")}-${size.id}.png`;
+let job = null;                        // the video being made
+async function video(size, tell) {
+  const s = SCENES[st.scene], w = works[st.scene], asp = size.w / size.h, z = soft.zoom.x / 100, k = clamp((1.25 - asp) / .7, 0, 1), time = seconds(), pixels = size.w * size.h; job = { stop: false };
   try {
-    const blob = await render(size, p => { filled.goal = p; label(`${long.matches ? "Drawing " : ""}${Math.round(p * 100)}%`); });
+    return await film.make({ glsl: s.glsl, lut: table(s), nums: { W: w.nums.W.slice(), R: w.nums.R.slice() }, w: size.w, h: size.h, fps: st.fps, seconds: time, M: [lean[0].x, lean[1].x], at: [s.at[0] * k, s.at[1] * k],
+      values: { T: w.T, LEN: Math.max(14, time * soft.flow.x / 40), asp, zoom: z, hue: soft.hue.x * Math.PI / 180, px: 2 / size.h / z }, grain: s.grain * soft.grain.x / 100 * Math.min(1, Math.max(size.w, size.h) / 2400 + .3) * .7,
+      bitrate: Math.round((pixels > 8e6 ? 38 : pixels > 4e6 ? 28 : pixels > 3e6 ? 26 : 16) * (st.fps === 60 ? 1 : .65)) * 1e6, sharp: LITE || pixels > 8e6 ? 1 : pixels > 3e6 ? 1.5 : 2 }, tell, job);
+  } finally { job = null; }
+}
+function liveLink() {          // carries everything that isn't as it comes, because the page behind the desktop has a memory of its own
+  const q = PARAMS.filter(p => st[p.id] !== p.start).map(p => `&${p.id}=${st[p.id]}`), s = SCENES[st.scene]; if (!s.made && st.seeds[st.scene]) q.push("&seed=" + st.seeds[st.scene]); if (!st.mouse) q.push("&mouse=0"); if (st.every) q.push("&every=10");
+  return (inside || !location.protocol.startsWith("http") ? "https://sharknado55.github.io/afterglow/" : location.origin + location.pathname) + "?live" + q.join("") + "#" + s.id;
+}
+async function copyLive() {
+  const link = liveLink(); let ok = true;
+  try { await navigator.clipboard.writeText(link); } catch { const t = document.createElement("textarea"); t.value = link; document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove(); }
+  if (ok) { close(); say("Link copied. Add it in Lively Wallpaper", 4200); } else say("The browser blocked copying. Allow the clipboard for this page and try again.", 5200);
+}
+$("save").onclick = async () => {
+  if (job) { job.stop = true; return; }
+  if (busy || next || trip.v.x < .98) return;
+  if (st.kind === "live") return copyLive();
+  if (inside && !downloads) return say("Downloads aren't available in this view. Sign in to Claude and open the page again.", 5200);
+  const moving = st.kind === "video"; busy = true; close(); const size = SIZES[st.size], name = `afterglow-${SCENES[st.scene].name.toLowerCase().replace("é", "e")}-${size.id}.${moving ? "mp4" : "png"}`;
+  if (moving) { label("Stop 0%"); say("Making your loop. Keep this page open", 5000); }
+  try {
+    const blob = moving ? await video(size, p => { filled.goal = p; label(`Stop ${Math.floor(p * 100)}%`); }) : await render(size, p => { filled.goal = p; label(`${long.matches ? "Drawing " : ""}${Math.round(p * 100)}%`); });
     if (downloads) await downloads.save({ filename: name, data: blob });
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-    say(`${size.name} wallpaper saved`); ripple(W / 2, H / 2, 1); sfx.play("morph");
+    say(`${size.name} ${moving ? "video" : "wallpaper"} saved`); ripple(W / 2, H / 2, 1); sfx.play("morph");
   } catch (e) {
     if (e?.code === "declined") say("Download cancelled");
+    else if (e?.code === "stopped") say("Video stopped");
+    else if (e?.code === "no_encoder") say(typeof VideoEncoder === "undefined" ? "This browser can't make videos. Open the page in Chrome or Edge." : `This device can't make ${size.name} video at ${st.fps} fps. Try ${st.fps === 60 ? "30 fps or " : ""}a smaller size.`, 5600);
     else if (e?.code === "rate_limited") say("Too many downloads at once. Wait a moment, then try again.", 5000);
     else if (e?.code === "host_unavailable") say("This app can't save files. Open the page in a browser to download.", 5200);
-    else { console.error(e); say(st.size === 0 ? "The 4K picture didn't fit in memory. Pick 2K and try again." : "The picture couldn't be saved. Try a smaller size.", 5200); }
+    else { console.error(e); say(moving ? "The video couldn't be made. Try a smaller size." : st.size === 0 ? "The 4K picture didn't fit in memory. Pick 2K and try again." : "The picture couldn't be saved. Try a smaller size.", 5200); }
   }
   busy = false; filled.goal = 0; filled.jump(0); label();
 };
 
 // ---------- remembering ----------
 const KEY = "afterglow";
-const plain = () => ({ scene: SCENES[st.scene].id, size: SIZES[st.size].id, seeds: Object.fromEntries(SCENES.slice(0, FIRST).map((s, i) => [s.id, st.seeds[i]])), made: SCENES.slice(FIRST).map(s => s.id), mouse: st.mouse, sound: sfx.on, met: st.met, ...Object.fromEntries(PARAMS.map(p => [p.id, st[p.id]])) });
-function keep() { try { localStorage.setItem(KEY, JSON.stringify(plain())); } catch {} window.claude?.hot?.snapshot?.(plain); }
+const plain = () => ({ scene: SCENES[st.scene].id, size: SIZES[st.size].id, kind: st.kind, fps: st.fps, every: st.every, seeds: Object.fromEntries(SCENES.slice(0, FIRST).map((s, i) => [s.id, st.seeds[i]])), made: SCENES.slice(FIRST).map(s => s.id), mouse: st.mouse, sound: sfx.on, met: st.met, ...Object.fromEntries(PARAMS.map(p => [p.id, st[p.id]])) });
+function keep() { if (LIVE) return; try { localStorage.setItem(KEY, JSON.stringify(plain())); } catch {} window.claude?.hot?.snapshot?.(plain); }
 function fromHash() {         // a link can carry a whole made wallpaper
   const h = location.hash.slice(1), i = SCENES.findIndex(s => s.id === h), m = i < 0 && readCode(h); if (!m) return i;
   if (SCENES.length - FIRST >= ROOM) drop(SCENES.findIndex((o, k) => o.made && k !== st.scene && k !== trip.from)); add(dress(m)); return SCENES.length - 1;
 }
 function recall(d) {
-  if (!d) try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (LIVE) { d = { scene: "halo", mouse: ASKED.get("mouse") !== "0", sound: false, met: true, seeds: { [location.hash.slice(1)]: parseInt(ASKED.get("seed")) } }; for (const p of PARAMS) d[p.id] = ASKED.has(p.id) ? Number(ASKED.get(p.id)) : p.start; }
+  else if (!d) try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (d) {
     for (const p of PARAMS) if (Number.isFinite(d[p.id])) { st[p.id] = clamp(Math.round(d[p.id]), p.min, p.max); soft[p.id].jump(st[p.id]); }
     SCENES.forEach((s, i) => { if (Number.isInteger(d.seeds?.[s.id])) st.seeds[i] = d.seeds[s.id]; works[i].nums = numbers(s, st.seeds[i]); });
     if (Array.isArray(d.made)) for (const c of d.made.slice(-ROOM)) { const m = readCode(c); if (m) add(dress(m)); }
     st.met = !!d.met; if (d.mouse === false) { react(false, true); mouse.jump(0); } if (d.sound === false) sound(false, true);
+    if (["picture", "video", "live"].includes(d.kind)) st.kind = d.kind; if (d.fps === 30) st.fps = 30; st.every = d.every === true;
     st.size = Math.max(0, SIZES.findIndex(s => s.id === d.size)); st.scene = Math.max(0, SCENES.findIndex(s => s.id === d.scene));
   }
   const h = fromHash(); if (h >= 0) st.scene = h; const m = SCENES[st.scene].made; if (m) for (const k of KNOBS) knobs[k.id].jump(m[k.id]);
@@ -587,7 +625,7 @@ function tick(ms) {
   const cur = built(works[st.scene].p, !waits);
   if (cur) {
     let p = null; for (const q of programs.values()) if (q.wait) { p = q; break; }
-    if (p) built(p, !waits); else if (!next && (!LITE || ms > laterBuild)) { laterBuild = ms + 500; const w = works.find((w, i) => !w.p.prog && !w.p.bad && seen(i)) || works.find((w, i) => i < FIRST && !w.p.prog && !w.p.bad); if (w) build(w.p); else { ahead ||= dress(roll()); p = program(ahead); if (p.bad) ahead = null; else build(p); } }
+    if (p) built(p, !waits); else if (!next && (!LITE || ms > laterBuild) && (!LIVE || EVERY)) { laterBuild = ms + 500; const w = !LIVE && (works.find((w, i) => !w.p.prog && !w.p.bad && seen(i)) || works.find((w, i) => i < FIRST && !w.p.prog && !w.p.bad)); if (w) build(w.p); else { ahead ||= dress(roll()); p = program(ahead); if (p.bad) ahead = null; else build(p); } }
   } else if (works[st.scene].p.bad) { say(`${SCENES[st.scene].name} can't be drawn on this graphics card`); go((st.scene + 1) % SCENES.length); }
   arrive();
   const made = SCENES[st.scene].made; if (made) works[st.scene].nums.R.set([knobs.bendy.x / 100, knobs.fine.x / 100, knobs.angle.x, knobs.deep.x / 100]);
@@ -621,7 +659,7 @@ function tick(ms) {
   if (same && ms - touchedAt > 700) { let calm = true; for (const s of springs) if (s.v || s.x !== s.goal) { calm = false; break; } if (calm && letters.every(l => ms > l.wait)) return; }      // nothing on the page moves either
   letterFrame(ms); sliders.forEach(s => s.frame());
   const n = gather(ms); $("save").firstElementChild.style.transform = `scaleX(${filled.x})`;
-  { const a = Math.min(pickF.x, pickB.x), b = Math.max(pickF.x, pickB.x), p = $("pick").style, h = 56 * (1 + b - a), thin = 14 * clamp((h - 56) / (h + 56), 0, 1); p.transform = `translateY(${8 + a * 56}px)`; p.height = h + "px"; p.left = p.right = 8 + thin * 2 + "px"; }
+  { const a = Math.min(pickF.x, pickB.x), b = Math.max(pickF.x, pickB.x), p = $("pick").style, h = 56 * (1 + b - a), thin = 14 * clamp((h - 56) / (h + 56), 0, 1); p.transform = `translateY(${a * 56}px)`; p.height = h + "px"; p.left = p.right = thin * 2 + "px"; }
   head[0].goal = tail[0].goal = ptr.x; head[1].goal = tail[1].goal = ptr.y; ball.goal = !LITE && ptr.on && ptr.over && st.mouse && !still.matches ? (ptr.down ? 40 : 26) : 0;
   const far = Math.hypot(head[0].x - tail[0].x, head[1].x - tail[1].x), R = Math.max(0, ball.x) * (1 - .42 * clamp(far / (far + 90), 0, 1));
   if (!shownTex) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(.012, .016, .04, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
@@ -636,11 +674,12 @@ let shownTex = null;
 canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); gone = true; sorry("The graphics card was reset. Your settings are kept."); });
 
 function boot(d) {
-  recall(d); selF.jump(st.scene); selB.jump(st.scene); trip.from = st.scene; sliders.forEach(s => s.set()); label(); show(tab); measure(); build(works[st.scene].p); colour(); title(st.scene, true);
+  if (LIVE) { root.classList.add("alone"); hidden = true; shown.jump(0); if (EVERY) setInterval(() => fresh(), EVERY * 60000); }
+  recall(d); selF.jump(st.scene); selB.jump(st.scene); trip.from = st.scene; sliders.forEach(s => s.set()); choose(st.kind); show(tab); measure(); build(works[st.scene].p); colour(); title(st.scene, true);
   beads.forEach((b, k) => b.el.setAttribute("aria-pressed", k === st.scene)); addEventListener("resize", measure); document.fonts?.ready.then(measure);
   follow(st.scene, true); requestAnimationFrame(t => { before = t; tick(t + 16); });
 }
-window.afterglow = { st, works, render, SIZES, go, hide, trip, fresh, change, show, SCENES, dress, roll, work, paint, judge, programs, load, sharp };      // for trying things in the console
+window.afterglow = { st, works, render, SIZES, go, hide, trip, fresh, change, show, SCENES, dress, roll, work, paint, judge, programs, load, sharp, video, liveLink };      // for trying things in the console
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 }
 }

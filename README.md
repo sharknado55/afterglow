@@ -10,6 +10,8 @@
 - The pointer pushes the picture around like liquid (switch it off under Tune)
 - Soft water drops when you touch it (switch them off under Tune or with `M`)
 - Downloads as PNG: 4K, 2K, Full HD or phone size
+- Downloads as a seamless looping MP4 in the same sizes, at 60 or 30 fps, made in your browser (Chrome or Edge work best)
+- A live link for [Lively Wallpaper](https://github.com/rocksdanister/lively) on Windows: a desktop that never repeats, still moves with your mouse, and can make a new wallpaper every 10 minutes
 
 Keys: `N` makes a new wallpaper, the arrow keys change it, `M` turns the sound on or off, `H` hides the controls.
 
@@ -20,6 +22,7 @@ Written in plain JavaScript and WebGL2, with no libraries and no build step. To 
 | `scenes.js` | The preset wallpapers |
 | `maker.js` | Shapes, bends, finishes and colours for new wallpapers |
 | `passes.js` | Liquid distortion, transitions and the glass interface |
+| `video.js` | Looping videos and the MP4 file |
 | `gallery.html` | The presets as pictures, with a short explanation |
 | `sounds.js` | The sound effects |
 | `app.js` | Everything else: controls, animation, saving, downloads |

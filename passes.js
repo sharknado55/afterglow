@@ -1,5 +1,7 @@
 // Everything the graphics card does besides drawing a wallpaper.
 // Phones and tablets get simpler glass, so the graphics card has more left for the wallpaper. ?lite in the address tries that anywhere.
+// ?live in the address shows only the wallpaper, for programs that put a web page behind the desktop.
+const ASKED = new URLSearchParams(location.search), LIVE = ASKED.has("live"), EVERY = LIVE ? Math.min(1440, Math.max(0, Number(ASKED.get("every")) || 0)) : 0;
 const LITE = /[?&]lite\b/.test(location.search) || matchMedia("(pointer: coarse)").matches;
 const VERT = `#version 300 es
 out vec2 uv;
