@@ -106,7 +106,26 @@ float form(vec2 p) {
   float l = .5 + .5 * sin(mix(.9, 2., R[3].x) * p.x + i * (.6 + 1.6 * R[3].y) + go(.35) + .8 * N(0, p));
   return (pow(s, 1.5) * (.15 + .75 * l) + .32 * gs(1. - s, .07) * l + .06) * (1. - .85 * ss(1. - w, 1., s));
 }` },
-];
+{ id: "silk", name: "Silk", glsl: `
+float form(vec2 p) {                    // a falling sheet with soft folds and a thin bright hem
+  p = p * mix(.75, 1.7, FINE) + vec2(R[3].x * 2., 0.); float x = p.x, g = go(.31) + R[3].y * TAU, hem = (R[3].z - .5) * .5 + .15 * sin(1.25 * x + g) + .05 * sin(2.9 * x - go(.62) + R[3].w * TAU);
+#ifdef MIRRORED
+  p.y = -abs(p.y); hem -= .25;            // a kaleidoscope shows one small wedge, so there is cloth on both sides of it
+#endif
+  float s = .1875 * cos(1.25 * x + g) + .145 * cos(2.9 * x - go(.62) + R[3].w * TAU), d = (hem - p.y) / sqrt(1. + s * s), w = .002 + px, y = -p.y;
+  float back = .05 * (1. - .7 * exp(min(d, 0.) * 5.)); if (d < -w) return back;
+  float u = y * (1.25 - .16 * sin(x)) + .26 * sin(.9 * x + g) + .22 * N(0, p * .7) + R[4].x * 4., a = 3.4 * u + .5 * x + g, k = cos(a), b = 7.3 * u - .9 * x - g + .8 * sin(a), c = 15. * u + 1.6 * x + go(.62) + 2.2 * N(1, p * .7);
+  float h = .24 * sin(a) + .125 * sin(b) + .04 * sin(c), hu = .816 * k + .125 * cos(b) * (7.3 + 2.72 * k) + .6 * cos(c), hx = .12 * k + .125 * cos(b) * (.4 * k - .9) + .064 * cos(c);
+  vec2 slope = vec2(hx + hu * (.234 * cos(.9 * x + g) - .16 * y * cos(x)), hu * (1.25 - .16 * sin(x)) + 1.1 * exp(-max(d, 0.) * 13.));
+  vec3 n = normalize(vec3(-slope, 1.)); float lit = max(dot(n, vec3(-.371, .656, .656)), 0.), low = ss(-.40, .22, h), room = .55 + .55 * gs(x - R[3].x * 2. - .25 * sin(go(.31)), 1.4);
+  float v = .06 + .16 * low + (.58 * pow(lit, 4.) + .16 * pow(max(dot(n, vec3(.324, -.811, .487)), 0.), 4.) + .12 * pow(lit, 40.)) * mix(.4, 1., low) * room;
+  float on = ss(-w, w, d); rim += on * gs(d - .008, max(.0045, px * 1.2)) * (.45 + .40 * sin(1.7 * x - go(.62)) + .5 * lit * lit);   // the light on the edge is always the last colour
+#ifdef RAISED
+  v = .48 + .95 * h;                      // these finishes read the height of the cloth, not the light on it
+#endif
+  return mix(back, min(v, .86), on);
+}` },
+];                                     // new shapes go last, because a wallpaper's code holds their number
 
 const BENDS = [
 { id: "flow", name: "Flow", glsl: `vec2 bend(vec2 p) { return p + .55 * BEND * vec2(N(3, p), N(3, p.yx + 4.)); }` },
@@ -221,11 +240,13 @@ const FEEL = { glow: "Glowing", satin: "Satin", chrome: "Chrome", velvet: "Velve
 
 // ---------- recipes ----------
 let lately = [];
+const DRAPE = { bend: "flow", finish: "glow", bendy: 20, fine: 30, angle: 30, deep: 10 }, RED = ["#080002", "#5a0310", "#d30f2a", "#ff7a66", "#ffb84d"];      // Silk picked by hand starts out as plain silk, not as a surprise
 function roll() {
   const q = Math.random, pick = l => l[Math.floor(q() * l.length)], r = (a, b) => Math.round(a + (b - a) * q());
   let shape; do shape = pick(SHAPES).id; while (lately.includes(shape)); lately = [shape, ...lately].slice(0, 5);
   const finish = q() < .8 ? pick(["glow", "satin", "satin", "chrome", "velvet", "prism"]) : pick(["lines", "dots"]), colours = palette(q, roll.hue); roll.hue = hueOf(colours[2]);
   if (shape === "threads") return { ...{ shape, bend: pick(["flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism"]) }, ...rest(colours) };
+  if (shape === "silk") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs", "tunnel", "reeds"]), finish: pick(["glow", "glow", "satin", "chrome", "velvet", "prism"]) }, ...rest(colours) };
   return { shape, bend: pick(BENDS).id, finish, ...rest(colours) };
   function rest(colours) { return { colours, seed: 1 + Math.floor(q() * 1.6e6), word: Math.floor(q() * 9), bendy: r(15, 80), fine: q() < .7 ? r(5, 45) : r(45, 85), angle: r(-180, 180), deep: r(30, 80) }; }
 }
@@ -241,7 +262,7 @@ function readCode(s) {
 }
 const amounts = m => [m.bendy / 100, m.fine / 100, m.angle, m.deep / 100];
 function dress(m) {                      // from a recipe to something the page can draw
-  const [a, b, c] = Object.keys(PARTS).map(k => PARTS[k].find(p => p.id === m[k])), s = { made: m, key: `${a.id}.${b.id}.${c.id}`, glsl: MAKER + a.glsl + "\n" + b.glsl + SEEN + c.glsl, noise: [1.1, 1.7, 2.6, .8], smooth: .02, at: [0, 0], grain: .022, data: r => Array.from({ length: 208 }, () => r(0, 1)) };
+  const [a, b, c] = Object.keys(PARTS).map(k => PARTS[k].find(p => p.id === m[k])), s = { made: m, key: `${a.id}.${b.id}.${c.id}`, glsl: (b.id === "mirror" ? "#define MIRRORED\n" : "") + (c.id === "chrome" || c.id === "lines" ? "#define RAISED\n" : "") + MAKER + a.glsl + "\n" + b.glsl + SEEN + c.glsl, noise: [1.1, 1.7, 2.6, .8], smooth: .02, at: [0, 0], grain: .022, data: r => Array.from({ length: 208 }, () => r(0, 1)) };
   tint(s); s.text = `${FEEL[c.id]} ${a.name.toLowerCase()} ${SAY[b.id]}`; return s;
 }
 function tint(s) {
