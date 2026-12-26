@@ -51,8 +51,8 @@ vec3 turn(vec3 c, float h) {           // turns the hue without changing how lig
   l = mat3(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.2914855480) * k;
   return clamp(mat3(4.0767416621,-1.2684380046,-.0041960863,-3.3077115913,2.6097574011,-.7034186147,.2309699292,-.3413193965,1.7076147010) * (l * l * l), 0., 1.);
 }
-void main() {
-  vec2 u = tile.xy + uv * tile.zw;
+vec3 see(vec2 at01) {                 // the picture at one point of the canvas
+  vec2 u = tile.xy + at01 * tile.zw;
   vec2 p = vec2((u.x * 2. - 1.) * asp, 1. - 2. * u.y);
   if (flip > .5) p.y = 2. * u.y - 1.;
   vec2 f = vec2(p.x / asp * .5 + .5, .5 - p.y * .5);
@@ -68,7 +68,20 @@ void main() {
   }
   p = p / zoom + M * .03 + at;
   vec3 c = clamp(scene(p), 0., 1.);
-  o = vec4(pow(turn(c, hue), vec3(1. / 2.2)), 1.);
+  return turn(c, hue);
+}
+uniform sampler2D P; uniform float aa;
+void main() {                          // aa: how many looks a pixel on an edge gets, or 0. P is then the picture as it was drawn with one look each
+  int n = 1; vec2 dot1 = vec2(0.);
+  if (aa > .5) {
+    ivec2 i = ivec2(gl_FragCoord.xy), e = textureSize(P, 0) - 1; vec3 c = texelFetch(P, i, 0).rgb, d = vec3(0.);      // an edge is a sudden step; a soft slope has the same step on both sides and is left alone
+    for (int k = 0; k < 2; k++) { ivec2 q = ivec2(1 - k, k); d = max(d, abs(texelFetch(P, min(i + q, e), 0).rgb + texelFetch(P, max(i - q, ivec2(0)), 0).rgb - 2. * c)); }
+    if (max(d.r, max(d.g, d.b)) < .045) { o = vec4(c, 1.); return; }
+    n = int(aa); dot1 = 1. / vec2(e + 1);
+  }
+  vec3 s = vec3(0.);
+  for (int k = 0; k < n; k++) { float f = float(k); s += see(uv + (n == 1 ? vec2(0.) : vec2((f + .5) / aa - .5, fract((f * 2. + .5) / aa) - .5) * 1.15) * dot1); }
+  o = vec4(pow(s / float(n), vec3(1. / 2.2)), 1.);
 }`;
 
 const SCENES = [

@@ -50,7 +50,7 @@ async function setting(w, h, fps, bitrate) {              // the lowest H.264 le
 const pause = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });      // unlike a timer, this keeps its pace in a tab nobody is looking at
 const room = (e, most) => new Promise(r => { const look = () => { if (e.state !== "configured" || e.encodeQueueSize <= most) { clearInterval(t); e.removeEventListener("dequeue", look); r(); } }, t = setInterval(look, 200); e.addEventListener("dequeue", look); look(); });
 
-// v: glsl, lut, nums, values (numbers for the shader), M, at, grain, w, h, fps, seconds, bitrate, sharp (how much bigger each frame is drawn)
+// v: glsl, lut, nums, values (numbers for the shader), M, at, grain, aa, w, h, fps, seconds, bitrate, sharp (how much bigger each frame is drawn)
 async function make(v, tell, job) {
   const { w, h, fps } = v, total = Math.round(v.seconds * fps), config = await setting(w, h, fps, v.bitrate);
   if (!config) throw Object.assign(new Error("no encoder"), { code: "no_encoder" });
@@ -66,12 +66,13 @@ async function make(v, tell, job) {
     for (const p of [scene, copy]) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") || "shader");
     const image = (unit, tw, th, data) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tw, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
       for (const k of ["MIN_FILTER", "MAG_FILTER"]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl.LINEAR); for (const k of ["WRAP_S", "WRAP_T"]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl.CLAMP_TO_EDGE); return t; };
-    const bw = Math.round(w * v.sharp), bh = Math.round(h * v.sharp), big = gl.createFramebuffer(); image(0, 1, 1, new Uint8Array(4)); image(1, 1024, 1, v.lut); const sheet = image(2, bw, bh, null);
+    const bw = Math.round(w * v.sharp), bh = Math.round(h * v.sharp), big = gl.createFramebuffer(); image(0, 1, 1, new Uint8Array(4)); image(1, 1024, 1, v.lut); image(3, 1, 1, new Uint8Array(4)); const sheet = image(2, bw, bh, null), neat = v.aa ? image(4, bw, bh, null) : null, second = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, big); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sheet, 0);
-    const u = (p, n) => gl.getUniformLocation(p, n), at = u(scene, "S"), seed = u(copy, "seed");
+    if (neat) { gl.bindFramebuffer(gl.FRAMEBUFFER, second); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, neat, 0); }
+    const u = (p, n) => gl.getUniformLocation(p, n), at = u(scene, "S"), once = u(scene, "P"), aa = u(scene, "aa"), seed = u(copy, "seed");
     gl.useProgram(scene); gl.uniform1i(u(scene, "F"), 0); gl.uniform1i(u(scene, "L"), 1); for (const k in v.values) gl.uniform1f(u(scene, k), v.values[k]);
     gl.uniform2f(u(scene, "M"), ...v.M); gl.uniform2f(u(scene, "at"), ...v.at); gl.uniform4f(u(scene, "tile"), 0, 0, 1, 1); gl.uniform3fv(u(scene, "W"), v.nums.W); gl.uniform4fv(u(scene, "R"), v.nums.R);
-    gl.useProgram(copy); gl.uniform1i(u(copy, "S"), 2); gl.uniform1f(u(copy, "grain"), v.grain);
+    gl.useProgram(copy); gl.uniform1i(u(copy, "S"), neat ? 4 : 2); gl.uniform1f(u(copy, "grain"), v.grain);
     encoder = new VideoEncoder({ error: e => { broken = e; }, output: (chunk, meta) => {
       if (meta?.decoderConfig) { const d = meta.decoderConfig; if (d.description && !setup) setup = new Uint8Array(ArrayBuffer.isView(d.description) ? d.description.buffer.slice(d.description.byteOffset, d.description.byteOffset + d.description.byteLength) : d.description.slice(0)); colour ||= d.colorSpace; }
       const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); frames.push({ data, key: chunk.type === "key", at: chunk.timestamp });
@@ -80,8 +81,8 @@ async function make(v, tell, job) {
     const bands = Math.max(1, Math.ceil(bw * bh / 2.2e6));      // a big frame in strips, so a slow graphics card never works on one for too long
     for (let i = 0; i < total; i++) {
       if (job.stop) throw { code: "stopped" }; if (broken) throw broken; if (gl.isContextLost()) throw new Error("context lost");
-      gl.useProgram(scene); gl.uniform1f(at, i / total); gl.bindFramebuffer(gl.FRAMEBUFFER, big); gl.viewport(0, 0, bw, bh); gl.enable(gl.SCISSOR_TEST);
-      for (let b = 0; b < bands; b++) { const y = Math.floor(bh * b / bands); gl.scissor(0, y, bw, Math.floor(bh * (b + 1) / bands) - y); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); }
+      gl.useProgram(scene); gl.uniform1f(at, i / total); gl.viewport(0, 0, bw, bh); gl.enable(gl.SCISSOR_TEST);
+      for (const again of neat ? [0, 1] : [0]) { gl.bindFramebuffer(gl.FRAMEBUFFER, again ? second : big); gl.uniform1i(once, again ? 2 : 3); gl.uniform1f(aa, again * 5); for (let b = 0; b < bands; b++) { const y = Math.floor(bh * b / bands); gl.scissor(0, y, bw, Math.floor(bh * (b + 1) / bands) - y); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); } }
       gl.disable(gl.SCISSOR_TEST); gl.useProgram(copy); gl.uniform1f(seed, i * .137 % 1); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
       // one key frame only: each of them freshens the grain, which would show as a faint pulse
       const f = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) }); encoder.encode(f, { keyFrame: i === 0 }); f.close();

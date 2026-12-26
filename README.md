@@ -8,6 +8,7 @@
 
 - Twelve presets, plus endless new ones made from 12 shapes, 7 bends, 7 finishes and your own colours
 - The pointer pushes the picture around like liquid (switch it off under Tune)
+- Antialiasing that only redraws the pixels on an edge (switch it off under Tune for more speed)
 - Soft water drops when you touch it (switch them off under Tune or with `M`)
 - Downloads as PNG: 4K, 2K, Full HD or phone size
 - Downloads as a seamless looping MP4 in the same sizes, at 60 or 30 fps, made in your browser (Chrome or Edge work best)

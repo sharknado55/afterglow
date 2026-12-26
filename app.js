@@ -60,7 +60,7 @@ const SIZES = [
   { id: "4k", name: "4K", w: 3840, h: 2160 }, { id: "2k", name: "2K", w: 2560, h: 1440 },
   { id: "hd", name: "Full HD", w: 1920, h: 1080 }, { id: "phone", name: "Phone", say: "for phone", w: 1440, h: 3120 },
 ];
-const st = { scene: 0, size: LITE ? 3 : 0, kind: "picture", fps: 60, every: false, paused: false, seeds: SCENES.map(() => 0), mouse: true, met: false };
+const st = { scene: 0, size: LITE ? 3 : 0, kind: "picture", fps: 60, every: false, aa: !LITE, paused: false, seeds: SCENES.map(() => 0), mouse: true, met: false };
 const FIRST = SCENES.length, ROOM = BEADS - FIRST;      // the presets come first, then up to ROOM made wallpapers
 for (const p of PARAMS) st[p.id] = p.start;
 const soft = {}; for (const p of PARAMS) soft[p.id] = new Spring(p.start, M.calm);
@@ -118,7 +118,7 @@ const tex = (loc, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTex
 const draw = (t, x = 0, y = 0, w = t ? t.w : canvas.width, h = t ? t.h : canvas.height) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null); gl.viewport(x, y, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 
 let water = [target(192, 108, halves ? "half" : "byte"), target(192, 108, halves ? "half" : "byte")];
-const sceneA = target(16, 16, "byte", true), sceneB = target(16, 16, "byte"), both = target(16, 16, "byte", true);
+const sceneA = target(16, 16, "byte", true), smooth = target(16, 16, "byte", true), sceneB = target(16, 16, "byte"), both = target(16, 16, "byte", true);
 const fog = [target(320, 180), target(320, 180)], atlas = target(1280, 960);
 
 // ---------- wallpapers get built one after the other, so the first is there at once ----------
@@ -145,7 +145,7 @@ function built(w, force) {
 }
 function paint(i, to, o = {}) {
   const w = o.as?.w || works[i], a = use(w.p.prog), s = o.as?.s || SCENES[i], asp = o.asp || W / H, z = soft.zoom.x / 100;
-  tex(a.F, 0, o.bead ? blank.tex : water[0].tex); tex(a.L, 1, w.lut);
+  tex(a.F, 0, o.bead ? blank.tex : water[0].tex); tex(a.L, 1, w.lut); tex(a.P, 3, o.once?.tex || blank.tex); gl.uniform1f(a.aa, o.once ? o.looks || 5 : 0);
   gl.uniform1f(a.T, w.T); gl.uniform1f(a.asp, asp); gl.uniform1f(a.zoom, o.bead ? 1 : z); gl.uniform1f(a.hue, soft.hue.x * Math.PI / 180);
   gl.uniform1f(a.twist, o.twist || 0); gl.uniform1f(a.liquid, halves ? soft.liquid.x / 50 * mouse.x : 0); gl.uniform1f(a.flip, o.flip ? 1 : 0); gl.uniform1f(a.px, 2 / (o.tall || to.h) / z);
   gl.uniform2f(a.M, o.bead ? 0 : lean[0].x, o.bead ? 0 : lean[1].x); gl.uniform2f(a.org, trip.org[0], trip.org[1]);
@@ -185,8 +185,8 @@ const sharp = () => LITE ? Math.max(least(), dpr * STEPS[load.step][0]) : works[
 function pace(ms, now) {
   if (LITE) return ease(ms, now); const w = works[st.scene]; if (!w.scale) w.scale = Math.min(top(), 1920 / Math.max(W, H), dpr);
   if (ms > 200 || busy || trip.v.x < 1) return;
-  if (ms > 21) { fine = 0; if (++slow > 10) { slow = 0; lid = w.scale * .97; lidUntil = now + 12000; w.scale = Math.max(.35, w.scale * .84); } }
-  else { slow = Math.max(0, slow - .25); if (++fine > 80) { fine = 0; if (now > lidUntil) lid = 9; w.scale = Math.min(top(), lid, w.scale * 1.1); } }
+  if (ms > 21) { fine = 0; if (++slow > 10) { slow = 0; if (st.aa && w.looks !== 3) { w.looks = 3; w.rest = now + 30000; return; } lid = w.scale * .97; lidUntil = now + 12000; w.scale = Math.max(.5, w.scale * .84); } }
+  else { slow = Math.max(0, slow - .25); if (++fine > 80) { fine = 0; if (now > lidUntil) lid = 9; if (w.looks === 3 && now > w.rest && w.scale >= top() * .99) w.looks = 5; w.scale = Math.min(top(), lid, w.scale * 1.1); } }
 }
 
 // ---------- pointer ----------
@@ -392,6 +392,8 @@ $("plus").onclick = () => fresh();
 // ---------- the switch for the pointer ----------
 function react(on, quiet) { st.mouse = on; mouse.goal = on ? 1 : 0; $("mouse").setAttribute("aria-checked", on); $("slides").children[1].classList.toggle("off", !on); if (!quiet) keep(); }
 $("mouse").onclick = () => react(!st.mouse);
+function even(on, quiet) { st.aa = on; $("aa").setAttribute("aria-checked", on); if (!quiet) keep(); }
+$("aa").onclick = () => even(!st.aa);
 function sound(on, quiet) { if (quiet) sfx.on = on; else sfx.set(on); $("sound").setAttribute("aria-checked", on); if (!quiet) keep(); }
 $("sound").onclick = () => sound(!sfx.on);
 const quiet = "#sound, #mix, #plus, #dock button";      // these change the wallpaper, which has its own sound
@@ -514,15 +516,15 @@ let busy = false, downloads = null, inside = !!window.claude?.use; const filled 
 if (inside) window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
 const frame = () => new Promise(r => document.hidden ? setTimeout(r, 8) : requestAnimationFrame(r));
 async function render(size, tell = () => {}) {
-  const { w, h } = size, n = 480, big = target(n * 2, n * 2), small = target(n, n), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const { w, h } = size, n = 480, big = target(n * 2, n * 2), neat = target(n * 2, n * 2), small = target(n, n), c = document.createElement("canvas"); c.width = w; c.height = h;
   const g = c.getContext("2d"), i = st.scene, buf = new Uint8ClampedArray(n * n * 4), all = Math.ceil(w / n) * Math.ceil(h / n); let k = 0;
   if (!g) throw new Error("canvas");
   for (let y = 0; y < h; y += n) for (let x = 0; x < w; x += n) {
-    paint(i, big, { asp: w / h, tall: h, flip: true, tile: [x / w, y / h, n / w, n / h] });
-    const a = use(finish); tex(a.S, 0, big.tex); gl.uniform1f(a.grain, SCENES[i].grain * soft.grain.x / 100 * Math.min(1, Math.max(w, h) / 2400 + .3)); gl.uniform2f(a.off, x, y); draw(small);
+    const o = { asp: w / h, tall: h, flip: true, tile: [x / w, y / h, n / w, n / h] }; paint(i, big, o); if (st.aa) paint(i, neat, { ...o, once: big });
+    const a = use(finish); tex(a.S, 0, st.aa ? neat.tex : big.tex); gl.uniform1f(a.grain, SCENES[i].grain * soft.grain.x / 100 * Math.min(1, Math.max(w, h) / 2400 + .3)); gl.uniform2f(a.off, x, y); draw(small);
     gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, buf); g.putImageData(new ImageData(buf, n, n), x, y); tell(++k / all); await frame();
   }
-  for (const t of [big, small]) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
+  for (const t of [big, neat, small]) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("png")), "image/png"));
 }
 let job = null;                        // the video being made
@@ -531,11 +533,11 @@ async function video(size, tell) {
   try {
     return await film.make({ glsl: s.glsl, lut: table(s), nums: { W: w.nums.W.slice(), R: w.nums.R.slice() }, w: size.w, h: size.h, fps: st.fps, seconds: time, M: [lean[0].x, lean[1].x], at: [s.at[0] * k, s.at[1] * k],
       values: { T: w.T, LEN: Math.max(14, time * soft.flow.x / 40), asp, zoom: z, hue: soft.hue.x * Math.PI / 180, px: 2 / size.h / z }, grain: s.grain * soft.grain.x / 100 * Math.min(1, Math.max(size.w, size.h) / 2400 + .3) * .7,
-      bitrate: Math.round((pixels > 8e6 ? 38 : pixels > 4e6 ? 28 : pixels > 3e6 ? 26 : 16) * (st.fps === 60 ? 1 : .65)) * 1e6, sharp: LITE || pixels > 8e6 ? 1 : pixels > 3e6 ? 1.5 : 2 }, tell, job);
+      bitrate: Math.round((pixels > 8e6 ? 38 : pixels > 4e6 ? 28 : pixels > 3e6 ? 26 : 16) * (st.fps === 60 ? 1 : .65)) * 1e6, aa: st.aa, sharp: LITE || st.aa || pixels > 8e6 ? 1 : pixels > 3e6 ? 1.5 : 2 }, tell, job);
   } finally { job = null; }
 }
 function liveLink() {          // carries everything that isn't as it comes, because the page behind the desktop has a memory of its own
-  const q = PARAMS.filter(p => st[p.id] !== p.start).map(p => `&${p.id}=${st[p.id]}`), s = SCENES[st.scene]; if (!s.made && st.seeds[st.scene]) q.push("&seed=" + st.seeds[st.scene]); if (!st.mouse) q.push("&mouse=0"); if (st.every) q.push("&every=10");
+  const q = PARAMS.filter(p => st[p.id] !== p.start).map(p => `&${p.id}=${st[p.id]}`), s = SCENES[st.scene]; if (!s.made && st.seeds[st.scene]) q.push("&seed=" + st.seeds[st.scene]); if (!st.mouse) q.push("&mouse=0"); if (!st.aa) q.push("&aa=0"); if (st.every) q.push("&every=10");
   return (inside || !location.protocol.startsWith("http") ? "https://sharknado55.github.io/afterglow/" : location.origin + location.pathname) + "?live" + q.join("") + "#" + s.id;
 }
 async function copyLive() {
@@ -568,21 +570,21 @@ $("save").onclick = async () => {
 
 // ---------- remembering ----------
 const KEY = "afterglow";
-const plain = () => ({ scene: SCENES[st.scene].id, size: SIZES[st.size].id, kind: st.kind, fps: st.fps, every: st.every, seeds: Object.fromEntries(SCENES.slice(0, FIRST).map((s, i) => [s.id, st.seeds[i]])), made: SCENES.slice(FIRST).map(s => s.id), mouse: st.mouse, sound: sfx.on, met: st.met, ...Object.fromEntries(PARAMS.map(p => [p.id, st[p.id]])) });
+const plain = () => ({ scene: SCENES[st.scene].id, size: SIZES[st.size].id, kind: st.kind, fps: st.fps, every: st.every, aa: st.aa, seeds: Object.fromEntries(SCENES.slice(0, FIRST).map((s, i) => [s.id, st.seeds[i]])), made: SCENES.slice(FIRST).map(s => s.id), mouse: st.mouse, sound: sfx.on, met: st.met, ...Object.fromEntries(PARAMS.map(p => [p.id, st[p.id]])) });
 function keep() { if (LIVE) return; try { localStorage.setItem(KEY, JSON.stringify(plain())); } catch {} window.claude?.hot?.snapshot?.(plain); }
 function fromHash() {         // a link can carry a whole made wallpaper
   const h = location.hash.slice(1), i = SCENES.findIndex(s => s.id === h), m = i < 0 && readCode(h); if (!m) return i;
   if (SCENES.length - FIRST >= ROOM) drop(SCENES.findIndex((o, k) => o.made && k !== st.scene && k !== trip.from)); add(dress(m)); return SCENES.length - 1;
 }
 function recall(d) {
-  if (LIVE) { d = { scene: "halo", mouse: ASKED.get("mouse") !== "0", sound: false, met: true, seeds: { [location.hash.slice(1)]: parseInt(ASKED.get("seed")) } }; for (const p of PARAMS) d[p.id] = ASKED.has(p.id) ? Number(ASKED.get(p.id)) : p.start; }
+  if (LIVE) { d = { scene: "halo", mouse: ASKED.get("mouse") !== "0", aa: ASKED.get("aa") !== "0", sound: false, met: true, seeds: { [location.hash.slice(1)]: parseInt(ASKED.get("seed")) } }; for (const p of PARAMS) d[p.id] = ASKED.has(p.id) ? Number(ASKED.get(p.id)) : p.start; }
   else if (!d) try { d = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (d) {
     for (const p of PARAMS) if (Number.isFinite(d[p.id])) { st[p.id] = clamp(Math.round(d[p.id]), p.min, p.max); soft[p.id].jump(st[p.id]); }
     SCENES.forEach((s, i) => { if (Number.isInteger(d.seeds?.[s.id])) st.seeds[i] = d.seeds[s.id]; works[i].nums = numbers(s, st.seeds[i]); });
     if (Array.isArray(d.made)) for (const c of d.made.slice(-ROOM)) { const m = readCode(c); if (m) add(dress(m)); }
     st.met = !!d.met; if (d.mouse === false) { react(false, true); mouse.jump(0); } if (d.sound === false) sound(false, true);
-    if (["picture", "video", "live"].includes(d.kind)) st.kind = d.kind; if (d.fps === 30) st.fps = 30; st.every = d.every === true;
+    if (["picture", "video", "live"].includes(d.kind)) st.kind = d.kind; if (d.fps === 30) st.fps = 30; st.every = d.every === true; if (typeof d.aa === "boolean") st.aa = d.aa;
     st.size = Math.max(0, SIZES.findIndex(s => s.id === d.size)); st.scene = Math.max(0, SCENES.findIndex(s => s.id === d.scene));
   }
   const h = fromHash(); if (h >= 0) st.scene = h; const m = SCENES[st.scene].made; if (m) for (const k of KNOBS) knobs[k.id].jump(m[k.id]);
@@ -646,6 +648,7 @@ function tick(ms) {
       const a = use(mixer); tex(a.A, 0, sceneB.tex); tex(a.B, 1, sceneA.tex); gl.uniform2f(a.org, ...trip.org); gl.uniform1f(a.asp, W / H); gl.uniform1f(a.T, ms / 1000);
       gl.uniform1f(a.grow, v * 1.12 * (Math.hypot(W / H + Math.abs(trip.org[0]), 1 + Math.abs(trip.org[1])) + .3)); draw(both); S = both;
     } else if (!moving && outgoing) { gl.deleteTexture(outgoing.w.lut); outgoing = null; }
+    if (!moving && st.aa) { smooth.size(w, h); paint(st.scene, smooth, { once: sceneA, looks: LITE ? 3 : works[st.scene].looks }); S = smooth; }
     if (!LITE || shown.x > .01 || note.x > .01) {      // the blurred copy is only for the glass
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.generateMipmap(gl.TEXTURE_2D);
     const b = use(blur); tex(b.S, 0, S.tex); gl.uniform1f(b.lod, Math.max(0, Math.log2(S.w / fog[0].w))); gl.uniform2f(b.by, 2 / fog[0].w, 0); draw(fog[0]);
@@ -675,7 +678,7 @@ canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); gone = tr
 
 function boot(d) {
   if (LIVE) { root.classList.add("alone"); hidden = true; shown.jump(0); if (EVERY) setInterval(() => fresh(), EVERY * 60000); }
-  recall(d); selF.jump(st.scene); selB.jump(st.scene); trip.from = st.scene; sliders.forEach(s => s.set()); choose(st.kind); show(tab); measure(); build(works[st.scene].p); colour(); title(st.scene, true);
+  recall(d); selF.jump(st.scene); selB.jump(st.scene); trip.from = st.scene; even(st.aa, true); sliders.forEach(s => s.set()); choose(st.kind); show(tab); measure(); build(works[st.scene].p); colour(); title(st.scene, true);
   beads.forEach((b, k) => b.el.setAttribute("aria-pressed", k === st.scene)); addEventListener("resize", measure); document.fonts?.ready.then(measure);
   follow(st.scene, true); requestAnimationFrame(t => { before = t; tick(t + 16); });
 }
