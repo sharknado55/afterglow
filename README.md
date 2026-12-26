@@ -20,6 +20,7 @@ Written in plain JavaScript and WebGL2, with no libraries and no build step. To 
 | `scenes.js` | The preset wallpapers |
 | `maker.js` | Shapes, bends, finishes and colours for new wallpapers |
 | `passes.js` | Liquid distortion, transitions and the glass interface |
+| `gallery.html` | The presets as pictures, with a short explanation |
 | `sounds.js` | The sound effects |
 | `app.js` | Everything else: controls, animation, saving, downloads |
 

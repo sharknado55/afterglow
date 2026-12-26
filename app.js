@@ -60,7 +60,7 @@ const SIZES = [
   { id: "4k", name: "4K", w: 3840, h: 2160 }, { id: "2k", name: "2K", w: 2560, h: 1440 },
   { id: "hd", name: "Full HD", w: 1920, h: 1080 }, { id: "phone", name: "Phone", say: "for phone", w: 1440, h: 3120 },
 ];
-const st = { scene: 0, size: 0, paused: false, seeds: SCENES.map(() => 0), mouse: true, met: false };
+const st = { scene: 0, size: LITE ? 3 : 0, paused: false, seeds: SCENES.map(() => 0), mouse: true, met: false };
 const FIRST = SCENES.length, ROOM = BEADS - FIRST;      // the presets come first, then up to ROOM made wallpapers
 for (const p of PARAMS) st[p.id] = p.start;
 const soft = {}; for (const p of PARAMS) soft[p.id] = new Spring(p.start, M.calm);
@@ -161,7 +161,7 @@ for (const t of water) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clear(gl.C
 // ---------- size of things ----------
 let W = innerWidth, H = innerHeight, dpr = 1;
 function measure() {
-  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, LITE ? 2.5 : 2);
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   const long = 320; W > H ? fog.forEach(f => f.size(long, Math.max(8, Math.round(long * H / W)))) : fog.forEach(f => f.size(Math.max(8, Math.round(long * W / H)), long));
   for (const p of panels) p.place(); sliders.forEach(s => s.fit());
@@ -169,14 +169,28 @@ function measure() {
 // The picture is drawn at up to 2K and gets smaller only where the graphics card can't keep up.
 const top = () => Math.min(2560 / Math.max(W, H), dpr * 1.34);
 let slow = 0, fine = 0, lid = 9, lidUntil = 0;
+// On a phone the picture stays sharp: it is drawn less often before it gets much smaller. Each step is a size and how many frames one picture lasts.
+const STEPS = [[1, 1], [.82, 1], [.82, 2], [.68, 2], [.6, 3]], least = () => Math.min(dpr, 1.5);
+const load = { step: 1, from: 1, was: 0, sum: 0, n: 0, good: 0, limit: 21, wait: 5000, until: 0, left: 0, owed: 0 };
+function ease(ms, now) {
+  if (ms > 200 || busy || trip.v.x < 1 || now < 1500) { load.sum = load.n = 0; return; }
+  load.sum += ms; if (++load.n < 30) return; const mean = load.sum / 30, l = load; l.sum = l.n = 0;
+  if (mean > l.limit) {
+    l.good = 0; if (!l.was) { l.was = mean; l.from = l.step; }
+    if (l.step - l.from >= 2 && mean > l.was * .92) { l.step = l.from; l.limit = l.was * 1.25; l.was = 0; }      // drawing less didn't help: the phone itself holds the frame rate down, to save power
+    else if (l.step < STEPS.length - 1) { l.step++; l.until = now + l.wait; l.wait = Math.min(l.wait * 2, 60000); }
+  } else { l.was = 0; if (now > l.until && l.step && ++l.good > 5) { l.good = 0; l.step--; } }
+}
+const sharp = () => LITE ? Math.max(least(), dpr * STEPS[load.step][0]) : works[st.scene].scale || 1;
 function pace(ms, now) {
-  const w = works[st.scene]; if (!w.scale) w.scale = Math.min(top(), 1920 / Math.max(W, H), dpr);
+  if (LITE) return ease(ms, now); const w = works[st.scene]; if (!w.scale) w.scale = Math.min(top(), 1920 / Math.max(W, H), dpr);
   if (ms > 200 || busy || trip.v.x < 1) return;
   if (ms > 21) { fine = 0; if (++slow > 10) { slow = 0; lid = w.scale * .97; lidUntil = now + 12000; w.scale = Math.max(.35, w.scale * .84); } }
   else { slow = Math.max(0, slow - .25); if (++fine > 80) { fine = 0; if (now > lidUntil) lid = 9; w.scale = Math.min(top(), lid, w.scale * 1.1); } }
 }
 
 // ---------- pointer ----------
+let touchedAt = 0; for (const n of ["pointerdown", "pointermove", "pointerup", "scroll", "wheel", "keydown", "click", "resize"]) addEventListener(n, () => { touchedAt = performance.now(); }, { capture: true, passive: true });
 const ptr = { x: W / 2, y: H / 2, px: W / 2, py: H / 2, on: false, over: false, down: false, last: -9e9 };
 const lean = [new Spring(0, M.calm), new Spring(0, M.calm)];
 const head = [new Spring(W / 2, M.front), new Spring(H / 2, M.front)], tail = [new Spring(W / 2, M.back), new Spring(H / 2, M.back)], ball = new Spring(0, M.pop);
@@ -190,7 +204,7 @@ addEventListener("pointermove", e => {
 canvas.addEventListener("pointerdown", e => {
   canvas.setPointerCapture(e.pointerId); ptr.down = ptr.on = ptr.over = true; ptr.x = ptr.px = e.clientX; ptr.y = ptr.py = e.clientY; ptr.last = performance.now();
   if (e.pointerType !== "mouse") for (const [s, v] of [[head[0], e.clientX], [head[1], e.clientY], [tail[0], e.clientX], [tail[1], e.clientY]]) s.jump(v);
-  if (panels.some(p => p.open)) close(); ripple(e.clientX, e.clientY); ball.v += 260; sfx.play("splash", side(e.clientX));
+  if (panels.some(p => p.open)) close(); ripple(e.clientX, e.clientY); if (!LITE) ball.v += 260; sfx.play("splash", side(e.clientX));
 });
 for (const n of ["pointerup", "pointercancel"]) canvas.addEventListener(n, e => { ptr.down = false; if (e.pointerType !== "mouse") ptr.on = false; });
 root.addEventListener("pointerleave", () => { ptr.on = false; });
@@ -560,9 +574,11 @@ function gather(now) {
   box.fill(0); kind.fill(0); list.slice(0, MOST).forEach(([b, k], i) => { box.set(b, i * 4); kind.set(k, i * 4); });
   bead.fill(0); beads.forEach((b, i) => { b.big.goal = i === st.scene ? 1 : b.hover ? .7 : 0; bead.set([D.left + 10 + 56 * (i + .5) - dock.scrollLeft, D.top + 36, S > .02 ? Math.max(0, b.pop.x) * (20 + 4 * b.big.x) : 0], i * 3); });
   edges = [D.left, D.right, D.top + 36, 40];
+  area = [1e5, 1e5, -1e5, -1e5]; const grow = (x, y, w, h) => { area = [Math.min(area[0], x - w - 62), Math.min(area[1], y - h - 62), Math.max(area[2], x + w + 62), Math.max(area[3], y + h + 62)]; };
+  for (const [b] of list) grow(...b); if (ball.x > .5) for (const [x, y] of [[head[0].x, head[1].x], [tail[0].x, tail[1].x]]) grow(x, y, ball.x, ball.x);
   return Math.min(list.length, MOST);
 }
-let gone = false;
+let area = [0, 0, 0, 0], gone = false, laterBuild = 0;
 function tick(ms) {
   if (gone) return; requestAnimationFrame(tick); if (document.hidden) { before = ms; return; }
   const raw = ms - before, dt = Math.min(raw / 1000, .05); before = ms; if (dt <= 0) return;
@@ -571,40 +587,48 @@ function tick(ms) {
   const cur = built(works[st.scene].p, !waits);
   if (cur) {
     let p = null; for (const q of programs.values()) if (q.wait) { p = q; break; }
-    if (p) built(p, !waits); else if (!next) { const w = works.find((w, i) => !w.p.prog && !w.p.bad && seen(i)) || works.find((w, i) => i < FIRST && !w.p.prog && !w.p.bad); if (w) build(w.p); else { ahead ||= dress(roll()); p = program(ahead); if (p.bad) ahead = null; else build(p); } }
+    if (p) built(p, !waits); else if (!next && (!LITE || ms > laterBuild)) { laterBuild = ms + 500; const w = works.find((w, i) => !w.p.prog && !w.p.bad && seen(i)) || works.find((w, i) => i < FIRST && !w.p.prog && !w.p.bad); if (w) build(w.p); else { ahead ||= dress(roll()); p = program(ahead); if (p.bad) ahead = null; else build(p); } }
   } else if (works[st.scene].p.bad) { say(`${SCENES[st.scene].name} can't be drawn on this graphics card`); go((st.scene + 1) % SCENES.length); }
   arrive();
   const made = SCENES[st.scene].made; if (made) works[st.scene].nums.R.set([knobs.bendy.x / 100, knobs.fine.x / 100, knobs.angle.x, knobs.deep.x / 100]);
   if (doomed && !next && !busy && trip.v.x > .995) { const i = SCENES.indexOf(doomed); doomed = null; if (i >= 0 && i !== st.scene) { drop(i); showMaker(); } }
+  let same = false;                    // this frame keeps the last picture
   if (cur && !busy) {
     const speed = st.paused ? 0 : soft.flow.x / 40 * dt; for (const w of works) w.T += speed; if (outgoing) outgoing.w.T += speed;
     for (let i = 0; i < 4; i++) { rips[i * 4 + 2] += dt * 1.25; rips[i * 4 + 3] *= Math.pow(.16, dt); }
     lean[0].goal = ptr.on && st.mouse ? ptr.x / W * 2 - 1 : 0; lean[1].goal = ptr.on && st.mouse ? ptr.y / H * 2 - 1 : 0;
-    if (halves) stir(dt, ms);
-    const v = trip.v.x, moving = v < .995, k = (works[st.scene].scale || 1) * (moving ? .72 : 1), w = Math.max(16, Math.round(W * k)), h = Math.max(16, Math.round(H * k)); let S = sceneA;
+    const v = trip.v.x, moving = v < .995; load.owed += dt;
+    same = LITE && !moving && !!shownTex && --load.left > 0;
+    if (!same) {
+    load.left = STEPS[load.step][1]; if (halves) stir(load.owed, ms); load.owed = 0;
+    const k = sharp() * (moving ? .72 : 1), w = Math.max(16, Math.round(W * k)), h = Math.max(16, Math.round(H * k)); let S = sceneA;
     sceneA.size(w, h); paint(st.scene, sceneA, { twist: moving ? (1 - v) * .9 : 0 });
     const from = trip.from === st.scene ? outgoing : null; if (moving && (from?.w || works[trip.from]).p.prog) {
       sceneB.size(w, h); both.size(w, h); paint(trip.from, sceneB, { twist: -v * .8, as: from });
       const a = use(mixer); tex(a.A, 0, sceneB.tex); tex(a.B, 1, sceneA.tex); gl.uniform2f(a.org, ...trip.org); gl.uniform1f(a.asp, W / H); gl.uniform1f(a.T, ms / 1000);
       gl.uniform1f(a.grow, v * 1.12 * (Math.hypot(W / H + Math.abs(trip.org[0]), 1 + Math.abs(trip.org[1])) + .3)); draw(both); S = both;
     } else if (!moving && outgoing) { gl.deleteTexture(outgoing.w.lut); outgoing = null; }
+    if (!LITE || shown.x > .01 || note.x > .01) {      // the blurred copy is only for the glass
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.generateMipmap(gl.TEXTURE_2D);
     const b = use(blur); tex(b.S, 0, S.tex); gl.uniform1f(b.lod, Math.max(0, Math.log2(S.w / fog[0].w))); gl.uniform2f(b.by, 2 / fog[0].w, 0); draw(fog[0]);
     tex(b.S, 0, fog[0].tex); gl.uniform1f(b.lod, 0); gl.uniform2f(b.by, 0, 2 / fog[0].h); draw(fog[1]);
+    }
     shownTex = S.tex;
     for (let k = 0; k < SCENES.length; k++) { turnOf = (turnOf + 1) % SCENES.length; if (works[turnOf].p.prog && seen(turnOf)) { paint(turnOf, atlas, { bead: true, asp: 1, tall: 160, at: [turnOf % 8 * 160, Math.floor(turnOf / 8) * 160, 160, 160] }); beads[turnOf].pop.goal = 1; break; } }
+    }
   }
   if (cur && !shownTex) return;
+  if (same && ms - touchedAt > 700) { let calm = true; for (const s of springs) if (s.v || s.x !== s.goal) { calm = false; break; } if (calm && letters.every(l => ms > l.wait)) return; }      // nothing on the page moves either
   letterFrame(ms); sliders.forEach(s => s.frame());
   const n = gather(ms); $("save").firstElementChild.style.transform = `scaleX(${filled.x})`;
   { const a = Math.min(pickF.x, pickB.x), b = Math.max(pickF.x, pickB.x), p = $("pick").style, h = 56 * (1 + b - a), thin = 14 * clamp((h - 56) / (h + 56), 0, 1); p.transform = `translateY(${8 + a * 56}px)`; p.height = h + "px"; p.left = p.right = 8 + thin * 2 + "px"; }
-  head[0].goal = tail[0].goal = ptr.x; head[1].goal = tail[1].goal = ptr.y; ball.goal = ptr.on && ptr.over && st.mouse && !still.matches ? (ptr.down ? 40 : 26) : 0;
+  head[0].goal = tail[0].goal = ptr.x; head[1].goal = tail[1].goal = ptr.y; ball.goal = !LITE && ptr.on && ptr.over && st.mouse && !still.matches ? (ptr.down ? 40 : 26) : 0;
   const far = Math.hypot(head[0].x - tail[0].x, head[1].x - tail[1].x), R = Math.max(0, ball.x) * (1 - .42 * clamp(far / (far + 90), 0, 1));
   if (!shownTex) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(.012, .016, .04, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
   const g = use(glass); tex(g.S, 0, shownTex); tex(g.B, 1, fog[1].tex); tex(g.Z, 2, atlas.tex);
   gl.uniform2f(g.size, W, H); gl.uniform1f(g.dpr, dpr); gl.uniform1f(g.grain, SCENES[st.scene].grain * soft.grain.x / 100 * .75); seed = st.paused || busy ? seed : (seed + .137) % 1; gl.uniform1f(g.seed, seed); gl.uniform1f(g.ui, clamp(shown.x, 0, 1)); dim.goal = SCENES[st.scene].pale ? .64 : .42; gl.uniform1f(g.dim, dim.x); $("plus").classList.toggle("wait", !!next?.judge);
   gl.uniform1i(g.count, n); gl.uniform4fv(g.box, box); gl.uniform4fv(g.kind, kind); gl.uniform3f(g.accent, ...accent); gl.uniform4f(g.cur, head[0].x, head[1].x, tail[0].x, tail[1].x); gl.uniform1f(g.curR, R);
-  gl.uniform3fv(g.bead, bead); gl.uniform4f(g.dock, ...edges);
+  gl.uniform3fv(g.bead, bead); gl.uniform4f(g.dock, ...edges); gl.uniform4f(g.all, ...area);
   const a = Math.min(selF.x, selB.x), z = Math.max(selF.x, selB.x), wide = z - a, tall = 28 * (1 - .42 * clamp(wide / (wide + 2), 0, 1)), x0 = edges[0] + 10 - dock.scrollLeft; gl.uniform4f(g.sel, x0 + 56 * a, x0 + 56 * (z + 1), edges[2], shown.x > .02 ? tall : 0);
   draw(null);
 }
@@ -616,7 +640,7 @@ function boot(d) {
   beads.forEach((b, k) => b.el.setAttribute("aria-pressed", k === st.scene)); addEventListener("resize", measure); document.fonts?.ready.then(measure);
   follow(st.scene, true); requestAnimationFrame(t => { before = t; tick(t + 16); });
 }
-window.afterglow = { st, works, render, SIZES, go, hide, trip, fresh, change, show, SCENES, dress, roll, work, paint, judge, programs };      // for trying things in the console
+window.afterglow = { st, works, render, SIZES, go, hide, trip, fresh, change, show, SCENES, dress, roll, work, paint, judge, programs, load, sharp };      // for trying things in the console
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 }
 }

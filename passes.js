@@ -1,4 +1,6 @@
 // Everything the graphics card does besides drawing a wallpaper.
+// Phones and tablets get simpler glass, so the graphics card has more left for the wallpaper. ?lite in the address tries that anywhere.
+const LITE = /[?&]lite\b/.test(location.search) || matchMedia("(pointer: coarse)").matches;
 const VERT = `#version 300 es
 out vec2 uv;
 void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
@@ -56,11 +58,11 @@ vec3 grainy(vec3 c, vec2 at, float amount, float s) {
 
 // The page itself: the wallpaper, then one sheet of liquid glass whose parts melt together where they come close.
 const MOST = 14, BEADS = 48;
-const GLASS = HEAD + GRAIN + `
+const GLASS = HEAD + (LITE ? "#define LITE\n" : "") + GRAIN + `
 uniform sampler2D S, B, Z;
 uniform vec2 size; uniform float dpr, grain, seed, ui, dim; uniform int count;
 uniform vec4 box[${MOST}], kind[${MOST}];      // middle and half size; corner, frost, accent, melt
-uniform vec4 cur; uniform float curR;
+uniform vec4 cur, all; uniform float curR;      // all: the part of the page that has glass in it
 uniform vec3 accent;
 uniform vec3 bead[${BEADS}]; uniform vec4 dock, sel;
 float one(vec2 p, vec4 b, float r) { vec2 q = abs(p - b.xy) - b.zw + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
@@ -76,10 +78,15 @@ vec2 to(vec2 p) { return vec2(p.x / size.x, 1. - p.y / size.y); }
 vec3 see(vec2 p, float f) { vec2 u = to(p); return mix(texture(S, u).rgb, texture(B, u).rgb, f); }
 void main() {
   vec2 p = vec2(uv.x, 1. - uv.y) * size, t1 = .5 / size;
+#ifdef LITE
+  vec3 c = texture(S, uv).rgb;
+#else
   vec3 m = texture(S, uv).rgb, a1 = texture(S, uv + t1).rgb, a2 = texture(S, uv - t1).rgb, a3 = texture(S, uv + vec2(t1.x, -t1.y)).rgb, a4 = texture(S, uv + vec2(-t1.x, t1.y)).rgb;
   vec3 c = m * .4 + (a1 + a2 + a3 + a4) * .15;
+#endif
   c = grainy(c, floor(gl_FragCoord.xy), grain, seed);
   c *= 1. - ui * dim * smoothstep(.45, 1.05, p.y / size.y) * (1. - .35 * p.x / size.x);
+  if (p.x < all.x || p.y < all.y || p.x > all.z || p.y > all.w) { o = vec4(c, 1.); return; }
   float d = away(p);
   if (d > 60.) { o = vec4(c, 1.); return; }
   c *= 1. - .30 * exp(-max(d, 0.) / 11.);
@@ -92,11 +99,19 @@ void main() {
     if (curR > .5) { float w = exp(-max(drop(p), -12.) / 5.); W += w; least += w * 2. * curR; bulb = w; }
     frost /= W; tint /= W; least /= W; bulb /= W;
     float inside = max(-d, 0.), rim = clamp(least * .42, 1., 30.), t = clamp(1. - inside / rim, 0., 1.);
+#ifdef LITE
+    vec2 n = vec2(away(p + vec2(1.5, 0.)), away(p + vec2(0., 1.5))) - d;
+#else
     vec2 n = vec2(away(p + vec2(1.5, 0.)) - away(p - vec2(1.5, 0.)), away(p + vec2(0., 1.5)) - away(p - vec2(0., 1.5)));
+#endif
     n /= max(length(n), .001);
     vec2 by = -(1. - sqrt(max(1. - t * t, 0.))) * min(72., least * .95) * n, apart = by * (.10 + .30 * abs(n.x * n.y));
     by -= bulb * (p - (cur.xy + cur.zw) * .5) * .32;
+#ifdef LITE
+    vec3 g = see(p + by * .55, frost);
+#else
     vec3 g = vec3(see(p + by + apart, frost).r, see(p + by, frost).g, see(p + by - apart, frost).b);
+#endif
     float grey = dot(g, vec3(.299, .587, .114));
     g = clamp(mix(vec3(grey), g, 1.25), 0., 1.);
     float words = 1. - bulb; float l = dot(g, vec3(.299, .587, .114));

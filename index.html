@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Afterglow</title>
+<title>Afterglow: live abstract wallpaper maker with free 4K downloads</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="docs/images/icon.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="docs/images/touch-icon.png">
 <link rel="canonical" href="https://sharknado55.github.io/afterglow/">
-<meta name="description" content="Live abstract wallpapers you can stir, reshape and download in 4K.">
+<meta name="description" content="Make abstract wallpapers that move like water. Stir them, change shapes and colours, then download free in 4K, 2K, Full HD or phone size. No account.">
 <meta name="theme-color" content="#2b5cff">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Afterglow">
@@ -19,6 +19,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="The Afterglow poster: glass orbs filled with wallpapers over glowing blue rings">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Afterglow","url":"https://sharknado55.github.io/afterglow/","description":"Make live abstract wallpapers in the browser and download them in 4K, 2K, Full HD or phone size.","applicationCategory":"DesignApplication","operatingSystem":"Any","browserRequirements":"WebGL2","image":"https://sharknado55.github.io/afterglow/docs/images/preview.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"sharknado55","url":"https://github.com/sharknado55"}}</script>
 <meta name="claude:search" content="Afterglow is a maker of live abstract wallpapers drawn on the graphics card. Start from twelve presets or make endless new ones from shapes, bends, finishes and your own colours. Stir them with the pointer, then download the frame as a 4K, 2K, Full HD or phone wallpaper. Dark full-screen page with liquid glass buttons that melt together. Also: wallpaper generator, shader art, gradient background maker.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -96,7 +97,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 @media (min-width: 1100px) { #dock { max-width: calc(100% - 556px) } }
 @media (prefers-reduced-motion: reduce) { #ui * { transition: none !important; animation: none !important } }
 @media (hover: hover) { #tune .touch { display: none } }
-#save { white-space: nowrap }
+#save { white-space: nowrap } #tuning small a { color: #fff; font-weight: 600; pointer-events: auto }
 #name { transform-origin: 0 100% }
 #sizes { width: 300px; padding: 8px }
 #sizes button { display: flex; width: 100%; height: 56px; padding: 0 20px; align-items: center; justify-content: space-between; border-radius: 24px; position: relative }
@@ -133,7 +134,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
     <div id="name"><h1></h1><p></p></div>
     <section class="panel" id="tune" aria-label="Make and tune" data-tab="make"><header><div id="tabs" role="tablist"><i></i><button role="tab" data-t="make">Make</button><button role="tab" data-t="tune">Tune</button></div><button id="reset">Reset</button></header>
       <div id="make"><small id="start">Pick a shape, a bend or a finish to start your own.</small><div id="rows"></div><div id="own"><div id="colours"><div id="wells"></div><button id="dye" aria-label="New colours"><svg viewBox="0 0 24 24"><path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.300 6-10.500 6-10.500zM9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg></button></div><div id="knobs"></div></div></div>
-      <div id="tuning"><div id="slides"></div><button class="turn" id="mouse" role="switch" aria-checked="true"><span><span class="keys">Mouse</span><span class="touch">Touch</span> distortion</span><i></i></button><button class="turn" id="sound" role="switch" aria-checked="true"><span>Sound</span><i></i></button><small class="keys">N: new wallpaper. M: sound. H: hide the controls.</small><small class="touch">Double-tap the wallpaper to hide the controls.</small></div></section>
+      <div id="tuning"><div id="slides"></div><button class="turn" id="mouse" role="switch" aria-checked="true"><span><span class="keys">Mouse</span><span class="touch">Touch</span> distortion</span><i></i></button><button class="turn" id="sound" role="switch" aria-checked="true"><span>Sound</span><i></i></button><small class="keys">N: new wallpaper. M: sound. H: hide the controls. <a href="https://sharknado55.github.io/afterglow/gallery.html">Gallery</a></small><small class="touch">Double-tap the wallpaper to hide the controls. <a href="https://sharknado55.github.io/afterglow/gallery.html">Gallery</a></small></div></section>
     <section class="panel" id="sizes" aria-label="Download size"><div id="pick"></div></section>
   </div>
   <div id="tip"></div>
