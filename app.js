@@ -213,7 +213,7 @@ canvas.addEventListener("dblclick", () => LIVE || hide(!hidden));
 const ghost = { x: 0, y: 0 };
 function stir(dt, now) {
   const asp = W / H; let a = toP(ptr.px, ptr.py), b = toP(ptr.x, ptr.y), force = ptr.down ? 1.15 : .62, size = ptr.down ? .30 : .22;
-  if (now - ptr.last > 2600 && !still.matches && !st.paused) {        // nobody there: something swims by itself
+  if (now - ptr.last > 2600 && !still.matches && !st.paused && !SCENES[st.scene].solid) {        // nobody there: something swims by itself, unless that would bend a hard shape
     const t = now / 1000, x = Math.sin(t * .37) * .8 * asp, y = Math.sin(t * .53 + 1) * .7; a = [ghost.x, ghost.y]; b = [x, y]; ghost.x = x; ghost.y = y; force = 1; size = .34;
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > .2) a = b;
   } else { ghost.x = b[0]; ghost.y = b[1]; }
