@@ -226,8 +226,8 @@ function stir(dt, now) {
 // ---------- glass: every button and panel is one part of the same liquid ----------
 const presses = new Map();
 class Part { constructor(el, o = {}) { this.el = el; this.o = o; this.press = new Spring(1, M.pop); presses.set(el, this.press); } }
-const parts = [new Part($("dock"), { still: true }), new Part($("pause")), new Part($("mix")), new Part($("plus")), new Part($("tuneOpen")), new Part($("save"), { tint: 1 }), new Part($("sizeOpen"))];
-for (const p of parts) if (!p.o.still) {
+const parts = [new Part($("dock"), { still: true }), new Part($("pause")), new Part($("mix")), new Part($("plus")), new Part($("tuneOpen")), new Part($("save"), { tint: 1 }), new Part($("sizeOpen"))], star = new Part($("star"));
+for (const p of [...parts, star]) if (!p.o.still) {
   p.el.addEventListener("pointerdown", () => { p.press.goal = .93; });
   for (const n of ["pointerup", "pointerleave", "pointercancel"]) p.el.addEventListener(n, () => { p.press.goal = p.el.matches(":hover") && n === "pointerup" ? 1.05 : 1; });
   p.el.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") p.press.goal = 1.05; });
@@ -605,9 +605,13 @@ function gather(now) {
   if (S > .02) {
     parts.forEach((p, i) => { const r = rects[i]; list.push([[r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2], [Math.min(r.width, r.height) / 2, p.o.still ? .55 : .35, p.o.tint ? 1 : 0, 18]]); });
     for (const p of panels) { const q = p.part(); if (q) list.push(q); }
-    const by = clamp(Math.max(0, ...panels.map(p => p.nears ? p.v.x : 0)) * 2, 0, 1), g = $("star").style; g.opacity = 1 - by; g.visibility = by > .98 ? "hidden" : ""; // and so does the star
     const gone = clamp(Math.max(0, ...panels.map(p => p.covers ? p.v.x : 0)), 0, 1), s = $("name").style; s.opacity = 1 - clamp(gone * 2, 0, 1); s.transform = gone > .002 ? `translateY(${gone * 40}px) scale(${1 - gone * .1})` : ""; // the title makes room for a panel over it
   }
+  // the button in the corner draws itself back in when a panel or a message needs its place
+  const e = star.el, wide = e.offsetWidth / 2, tall = e.offsetHeight / 2, at = e.parentNode.getBoundingClientRect(), sx = at.left + e.offsetLeft - e.parentNode.offsetLeft + wide, sy = at.top + at.height / 2;
+  const by = clamp(Math.max(0, ...panels.map(p => p.nears ? p.v.x : 0), W / 2 + $("toast").offsetWidth / 2 > sx - wide - 14 ? note.x : 0) * 1.6, 0, 1), left = (1 - by) * clamp(S, 0, 1), sk = star.press.x * mix(.5, 1, left);
+  e.style.opacity = clamp(left * 2 - 1, 0, 1); e.style.visibility = left < .02 ? "hidden" : ""; e.style.transform = Math.abs(sk - 1) < .001 ? "" : `scale(${sk})`; high = [0, 0, -1, -1];
+  if (left > .02) { list.push([[sx, sy, wide * sk * left, tall * sk * left], [tall * sk * left, .35, 0, 18]]); high = [sx - wide - 62, sy - tall - 62, sx + wide + 62, sy + tall + 62]; }
   // the name of what the pointer is over, dripping up out of the dock
   const D = rects[0], tEl = $("tip");
   if (tip.x > .01 && tipOf >= 0 && S > .9) {
@@ -620,10 +624,10 @@ function gather(now) {
   bead.fill(0); beads.forEach((b, i) => { b.big.goal = i === st.scene ? 1 : b.hover ? .7 : 0; bead.set([D.left + 10 + 56 * (i + .5) - dock.scrollLeft, D.top + 36, S > .02 ? Math.max(0, b.pop.x) * (20 + 4 * b.big.x) : 0], i * 3); });
   edges = [D.left, D.right, D.top + 36, 40];
   area = [1e5, 1e5, -1e5, -1e5]; const grow = (x, y, w, h) => { area = [Math.min(area[0], x - w - 62), Math.min(area[1], y - h - 62), Math.max(area[2], x + w + 62), Math.max(area[3], y + h + 62)]; };
-  for (const [b] of list) grow(...b); if (ball.x > .5) for (const [x, y] of [[head[0].x, head[1].x], [tail[0].x, tail[1].x]]) grow(x, y, ball.x, ball.x);
+  for (const [b] of list) if (b[0] !== sx || b[1] !== sy) grow(...b); if (ball.x > .5) for (const [x, y] of [[head[0].x, head[1].x], [tail[0].x, tail[1].x]]) grow(x, y, ball.x, ball.x);
   return Math.min(list.length, MOST);
 }
-let area = [0, 0, 0, 0], gone = false, laterBuild = 0;
+let area = [0, 0, 0, 0], high = [0, 0, -1, -1], gone = false, laterBuild = 0;
 function tick(ms) {
   if (gone) return; requestAnimationFrame(tick); if (document.hidden) { before = ms; return; }
   const raw = ms - before, dt = Math.min(raw / 1000, .05); before = ms; if (dt <= 0) return;
@@ -674,7 +678,7 @@ function tick(ms) {
   const g = use(glass); tex(g.S, 0, shownTex); tex(g.B, 1, fog[1].tex); tex(g.Z, 2, atlas.tex);
   gl.uniform2f(g.size, W, H); gl.uniform1f(g.dpr, dpr); gl.uniform1f(g.grain, SCENES[st.scene].grain * soft.grain.x / 100 * .75); seed = st.paused || busy ? seed : (seed + .137) % 1; gl.uniform1f(g.seed, seed); gl.uniform1f(g.ui, clamp(shown.x, 0, 1)); dim.goal = SCENES[st.scene].pale ? .64 : .42; gl.uniform1f(g.dim, dim.x); $("plus").classList.toggle("wait", !!next?.judge);
   gl.uniform1i(g.count, n); gl.uniform4fv(g.box, box); gl.uniform4fv(g.kind, kind); gl.uniform3f(g.accent, ...accent); gl.uniform4f(g.cur, head[0].x, head[1].x, tail[0].x, tail[1].x); gl.uniform1f(g.curR, R);
-  gl.uniform3fv(g.bead, bead); gl.uniform4f(g.dock, ...edges); gl.uniform4f(g.all, ...area);
+  gl.uniform3fv(g.bead, bead); gl.uniform4f(g.dock, ...edges); gl.uniform4f(g.all, ...area); gl.uniform4f(g.high, ...high);
   const a = Math.min(selF.x, selB.x), z = Math.max(selF.x, selB.x), wide = z - a, tall = 28 * (1 - .42 * clamp(wide / (wide + 2), 0, 1)), x0 = edges[0] + 10 - dock.scrollLeft; gl.uniform4f(g.sel, x0 + 56 * a, x0 + 56 * (z + 1), edges[2], shown.x > .02 ? tall : 0);
   draw(null);
 }

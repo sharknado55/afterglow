@@ -40,8 +40,8 @@ header { position: absolute; top: calc(20px + env(safe-area-inset-top)); left: 2
 header > * { pointer-events: auto }
 #corner { display: flex; align-items: center; gap: 14px }
 @media (min-width: 701px) { #corner { margin-right: -12px } }
-#star { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 15px 0 12px; border-radius: 20px; font-size: 16px; color: #fff; text-decoration: none; background: rgb(0 0 0 / .3); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), inset 0 1px 0 rgb(255 255 255 / .22); transition: background .2s, transform .4s cubic-bezier(.3,1.6,.5,1) } #star svg { width: 19px; height: 19px; transition: fill .2s, transform .5s cubic-bezier(.3,1.6,.5,1) }
-#star:hover { background: rgb(0 0 0 / .44) } #star:hover svg { fill: currentColor; transform: rotate(72deg) } #star:active { transform: scale(.95) } #star:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+#star { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 15px; border-radius: 22px; font-size: 16px; color: #fff; text-decoration: none; touch-action: manipulation } #star svg { width: 20px; height: 20px; transition: fill .2s, transform .5s cubic-bezier(.3,1.6,.5,1) }
+#star:hover svg { fill: currentColor; transform: rotate(72deg) } #star:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
 claude-share:not(:defined) { display: none } claude-share { --claude-color: #fff; --claude-background: transparent }
 
 #low { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap-reverse; gap: 12px; align-items: center; justify-content: space-between }
@@ -119,7 +119,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 700; line-
 #sorry button { height: 56px; padding: 0 28px; border-radius: 28px; background: rgb(255 255 255 / .16) }
 #low, header { transition: none }
 @media (max-width: 700px) {
-  #acts { width: 100%; gap: 8px } .round { width: 48px; height: 48px } #save { min-width: 0; padding: 0 8px; height: 48px; flex: 1 1 0 } #tune { max-height: calc(100dvh - 250px) }
+  #acts { width: 100%; gap: 8px } .round { width: 48px; height: 48px } #save { min-width: 0; padding: 0 8px; height: 48px; flex: 1 1 0 } #tune { max-height: calc(100dvh - 268px) }
   #save .long { display: none } #name p { font-size: 16px } #name { padding-bottom: 4px }
 }
 @media (max-width: 380px) { #acts { gap: 6px } .round { width: 44px; height: 44px } #save { height: 44px; padding: 0 4px } }

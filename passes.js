@@ -64,7 +64,7 @@ const GLASS = HEAD + (LITE ? "#define LITE\n" : "") + GRAIN + `
 uniform sampler2D S, B, Z;
 uniform vec2 size; uniform float dpr, grain, seed, ui, dim; uniform int count;
 uniform vec4 box[${MOST}], kind[${MOST}];      // middle and half size; corner, frost, accent, melt
-uniform vec4 cur, all; uniform float curR;      // all: the part of the page that has glass in it
+uniform vec4 cur, all, high; uniform float curR;      // all: the part of the page that has glass in it; high: the button in the top corner, apart so the empty page between them stays cheap
 uniform vec3 accent;
 uniform vec3 bead[${BEADS}]; uniform vec4 dock, sel;
 float one(vec2 p, vec4 b, float r) { vec2 q = abs(p - b.xy) - b.zw + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
@@ -88,7 +88,7 @@ void main() {
 #endif
   c = grainy(c, floor(gl_FragCoord.xy), grain, seed);
   c *= 1. - ui * dim * smoothstep(.45, 1.05, p.y / size.y) * (1. - .35 * p.x / size.x);
-  if (p.x < all.x || p.y < all.y || p.x > all.z || p.y > all.w) { o = vec4(c, 1.); return; }
+  if ((p.x < all.x || p.y < all.y || p.x > all.z || p.y > all.w) && (p.x < high.x || p.y < high.y || p.x > high.z || p.y > high.w)) { o = vec4(c, 1.); return; }
   float d = away(p);
   if (d > 60.) { o = vec4(c, 1.); return; }
   c *= 1. - .30 * exp(-max(d, 0.) / 11.);
