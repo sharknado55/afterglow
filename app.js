@@ -73,7 +73,7 @@ function numbers(s, seed) {   // seed 0 is the wallpaper as it was first drawn
   const q = chance(seed * 7919 + i * 131 + 5), r = (a, b) => a + (b - a) * q();
   s.noise.forEach((f, n) => { for (let k = 0; k < 7; k++) { const a = r(0, 6.2832), g = f * r(.5, 1.3); W.set([g * Math.cos(a), g * Math.sin(a), r(0, 6.2832)], (n * 7 + k) * 3); } });
   if (s.data) R.set(s.data(r).slice(0, 208));
-  if (s.made) R.set(amounts(s.made));
+  if (s.made) amounts(R, s.made);
   return { W, R };
 }
 
@@ -350,7 +350,7 @@ function arrive() {
   if (!built(w.p, !waits)) { if (w.p.bad) { say(`${s.name} can't be drawn on this graphics card`); next = null; selF.goal = selB.goal = st.scene; if (swap) gl.deleteTexture(w.lut); else if (s.made) drop(i); showMaker(); } return; }
   if (next.judge) judge(w, s); next = null; sfx.play("morph", side(x)); if (outgoing) gl.deleteTexture(outgoing.w.lut); outgoing = null; const called = SCENES[st.scene].name;
   if (swap) { outgoing = { w: works[i], s: SCENES[i] }; w.T = works[i].T; w.scale = works[i].scale; works[i] = w; SCENES[i] = s; beads[i].el.ariaLabel = s.name; }
-  if (s.made) for (const k of KNOBS) knobs[k.id].jump(s.made[k.id]);
+  if (s.made) for (const k of KNOBS) knobs[k.id].jump(s.made[k.id] ?? 0);
   trip.from = st.scene; trip.org = toP(x, y); trip.v.x = 0; trip.v.v = .8; trip.v.goal = 1;
   if (still.matches) trip.v.jump(1);
   if (st.scene !== i || called !== s.name) title(i); else $("name").querySelector("p").textContent = s.text; st.scene = i; colour(); keep(); showMaker();
@@ -474,14 +474,17 @@ const wells = [0, 1, 2, 3, 4].map(k => {
   return { l, c };
 });
 $("dye").onclick = () => { const r = $("dye").getBoundingClientRect(), c = palette(Math.random, roll.hue); roll.hue = hueOf(c[2]); if (mine()) change({ colours: c }, r.left + 22, r.top + 22); };
-for (const k of KNOBS) sliders.push(new Slider(k, $("knobs"), { get: () => mine()?.[k.id] ?? 50, set: v => { const m = SCENES[st.scene].made; if (!m) return; m[k.id] = v; if (next?.swap) next.swap.s.made[k.id] = v; knobs[k.id].goal = v; touched(); } }));
+for (const k of KNOBS) sliders.push(new Slider(k, $("knobs"), { get: () => mine()?.[k.id] ?? Math.min(50, k.max), set: v => { const m = SCENES[st.scene].made; if (!m) return; m[k.id] = v; if (next?.swap) next.swap.s.made[k.id] = v; knobs[k.id].goal = v; touched(); } }));
 function showMaker() {
   const m = mine(); $("tune").classList.toggle("blank", !m); $("own").inert = !m; $("reset").textContent = tab === "tune" ? "Reset" : "Remove"; $("reset").style.visibility = tab === "make" && !m ? "hidden" : "";
   for (const r of rows) {
     let on = null; for (const b of r.d.querySelectorAll("button")) { const yes = m?.[r.key] === b.dataset.id; b.setAttribute("aria-pressed", yes); if (yes) on = b; }
     r.pill.style.opacity = on ? 1 : 0; if (on && on.offsetWidth) { r.pill.style.transform = `translateX(${on.offsetLeft}px)`; r.pill.style.width = on.offsetWidth + "px"; if (on.offsetLeft < r.d.scrollLeft + 20 || on.offsetLeft + on.offsetWidth > r.d.scrollLeft + r.d.clientWidth - 20) r.d.scrollTo({ left: on.offsetLeft - r.d.clientWidth / 2 + on.offsetWidth / 2, behavior: still.matches ? "auto" : "smooth" }); } r.fade();
   }
-  if (m) wells.forEach((w, k) => { w.c.value = m.colours[k]; w.l.style.background = m.colours[k]; }); sliders.slice(PARAMS.length).forEach(s => s.held || s.set());
+  if (m) wells.forEach((w, k) => { w.c.value = m.colours[k]; w.l.style.background = m.colours[k]; }); sliders.slice(PARAMS.length).forEach(s => {
+    if (s.p.only) { const d = s.c.parentNode, away = m?.shape !== s.p.only; if (d.hidden !== away) { d.hidden = away; s.fit(); if (panels[0].open) panels[0].place(); } }      // an amount only one shape has
+    s.held || s.set();
+  });
 }
 function show(t) {
   tab = t; $("tune").dataset.tab = t; for (const b of $("tabs").querySelectorAll("button")) b.setAttribute("aria-selected", b.dataset.t === t);
@@ -594,7 +597,7 @@ function recall(d) {
     if (["picture", "video", "live"].includes(d.kind)) st.kind = d.kind; if (d.fps === 30) st.fps = 30; st.every = d.every === true; if (typeof d.aa === "boolean") st.aa = d.aa;
     st.size = Math.max(0, SIZES.findIndex(s => s.id === d.size)); st.scene = Math.max(0, SCENES.findIndex(s => s.id === d.scene));
   }
-  const h = fromHash(); if (h >= 0) st.scene = h; const m = SCENES[st.scene].made; if (m) for (const k of KNOBS) knobs[k.id].jump(m[k.id]);
+  const h = fromHash(); if (h >= 0) st.scene = h; const m = SCENES[st.scene].made; if (m) for (const k of KNOBS) knobs[k.id].jump(m[k.id] ?? 0);
 }
 
 // ---------- every frame ----------
@@ -642,7 +645,7 @@ function tick(ms) {
     if (p) built(p, !waits); else if (!next && (!LITE || ms > laterBuild) && (!LIVE || EVERY)) { laterBuild = ms + 500; const w = !LIVE && (works.find((w, i) => !w.p.prog && !w.p.bad && seen(i)) || works.find((w, i) => i < FIRST && !w.p.prog && !w.p.bad)); if (w) build(w.p); else { ahead ||= dress(roll()); p = program(ahead); if (p.bad) ahead = null; else build(p); } }
   } else if (works[st.scene].p.bad) { say(`${SCENES[st.scene].name} can't be drawn on this graphics card`); go((st.scene + 1) % SCENES.length); }
   arrive();
-  const made = SCENES[st.scene].made; if (made) works[st.scene].nums.R.set([knobs.bendy.x / 100, knobs.fine.x / 100, knobs.angle.x, knobs.deep.x / 100]);
+  const made = SCENES[st.scene].made; if (made) amounts(works[st.scene].nums.R, Object.fromEntries(KNOBS.map(k => [k.id, knobs[k.id].x])));
   if (doomed && !next && !busy && trip.v.x > .995) { const i = SCENES.indexOf(doomed); doomed = null; if (i >= 0 && i !== st.scene) { drop(i); showMaker(); } }
   let same = false;                    // this frame keeps the last picture
   if (cur && !busy) {

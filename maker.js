@@ -1,5 +1,5 @@
-// New wallpapers. A recipe picks one shape, one bend and one finish, five colours, four amounts and a seed.
-// f(p) is the shape seen through the bend, 0 (first colour) to 1 (last colour). R[0] holds the amounts, the other R are random, 0 to 1.
+// New wallpapers. A recipe picks one shape, one bend and one finish, five colours, some amounts and a seed.
+// f(p) is the shape seen through the bend, 0 (first colour) to 1 (last colour). R[0] holds the amounts, R[51].x the circles of Field, the other R are random, 0 to 1.
 const MAKER = `
 float osc(float x) { return .5 - .5 * cos(3.14159265 * x); }
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -150,7 +150,9 @@ float form(vec2 p) {                    // a dark disc with the light behind one
 }` },
 { id: "field", name: "Field", glsl: `
 #define ONCE flat in                     // worked out by place() once for the whole picture, see vertexOf
-ONCE vec4 body[4];                       // where, how big and which line runs into its middle
+#define MOST 8
+#define SHOWN int(ceil(clamp(R[51].x, 0., 8.)))
+ONCE vec4 body[MOST];                    // where, how big and which line runs into its middle. The ones that don't show are last, with no size
 vec2 bend(vec2 p);
 vec3 Ns(int k, vec2 p) {                // N and which way it rises
   vec3 s = vec3(0.); for (int i = 0; i < 7; i++) { vec3 w = W[k * 7 + i]; float a = dot(w.xy, p) + w.z + go((float(i) - 3.) * .11); s += vec3(sin(a), w.xy * cos(a)); }
@@ -164,19 +166,20 @@ vec2 seen(vec2 p) {                     // where a point of the screen lies in t
 #endif
   return ax(p, R[0].z);
 }
-void place() {                          // one round body sits under the pointer and up to three more drift about
-  float small = clamp(asp * .8, .55, 1.);
-  body[0] = vec4(seen(M * vec2(asp, 1.) / zoom + at + .05 * vec2(sin(go(.31)), cos(go(.62)))), mix(.20, .38, R[3].y) * small, 0.);
-  for (int i = 1; i < 4; i++) {
-    vec4 r = R[3 + i]; float f = r.x * TAU; body[i] = vec4(seen(spot(r, vec2(asp * .85, .8)) + .13 * vec2(sin(go(.31) + f), cos(go(.31) + f * 2.))), (i == 1 || r.w > .45 ? mix(.08, .26, r.z * r.z) : 0.) * small, 0.);
-    for (int j = i - 1; j >= 0; j--) { vec2 d = body[i].xy - body[j].xy; float l = length(d) + 1e-4, room = body[j].z + body[i].z + .10 * small; body[i].xy += d / l * log(1. + exp((room - l) * 14.)) / 14. * min(body[j].z * body[i].z * 1e4, 1.); }      // they keep out of each other's way
+void place() {                          // one round body sits under the pointer and the others drift about
+  float small = clamp(asp * .8, .55, 1.), many = R[51].x; bool late = R[5].w <= .45 && R[6].w > .45;      // then the fourth comes before the third
+  for (int i = 0; i < MOST; i++) body[i] = vec4(0.);
+  body[0] = vec4(seen(M * vec2(asp, 1.) / zoom + at + .05 * vec2(sin(go(.31)), cos(go(.62)))), mix(.20, .38, R[3].y) * small * clamp(many, 0., 1.), 0.);
+  for (int i = 1; i < SHOWN; i++) {
+    vec4 r = R[3 + (late && i == 2 ? 3 : late && i == 3 ? 2 : i)]; float f = r.x * TAU; body[i] = vec4(seen(spot(r, vec2(asp * .85, .8)) + .13 * vec2(sin(go(.31) + f), cos(go(.31) + f * 2.))), mix(.08, .26, r.z * r.z) * small * clamp(many - float(i), 0., 1.), 0.);
+    for (int n = i < 4 ? 1 : 5; n > 0; n--) for (int j = i - 1; j >= 0; j--) { vec2 d = body[i].xy - body[j].xy; float l = length(d) + 1e-4, room = body[j].z + body[i].z + .10 * small; body[i].xy += d / l * log(1. + exp((room - l) * 14.)) / 14. * min(body[j].z * body[i].z * 1e4, 1.); }      // they keep out of each other's way
   }
-  for (int i = 0; i < 4; i++) body[i].w = open(body[i].xy).x;
+  for (int i = 0; i < SHOWN; i++) body[i].w = open(body[i].xy).x;
 }
 #endif
 vec3 flow(vec2 q) {                      // a line keeps one value of this, and every body pushes the lines apart. Then which way it rises
   vec3 v = open(q);
-  for (int i = 0; i < 4; i++) { vec2 d = q - body[i].xy; float a = body[i].z * body[i].z, r = dot(d, d), k = a / max(r, a), h = body[i].w - v.x; v.yz = v.yz * (1. - k) - (r > a ? h * 2. * k / r : 0.) * d; v.x += h * k; }
+  for (int i = 0; i < SHOWN; i++) { vec2 d = q - body[i].xy; float a = body[i].z * body[i].z, r = dot(d, d), k = a / max(r, a), h = body[i].w - v.x; v.yz = v.yz * (1. - k) - (r > a ? h * 2. * k / r : 0.) * d; v.x += h * k; }
   return v;
 }
 float form(vec2 p) {
@@ -184,7 +187,7 @@ float form(vec2 p) {
 #ifdef LINES
   return osc(v * mix(.9, 3., FINE));      // this finish draws the lines itself
 #endif
-  float inside = 1., ring = 0.; for (int i = 0; i < 4; i++) { float r = length(p - body[i].xy) / max(body[i].z, 1e-4); inside *= ss(.985, 1.015, r); ring += exp(-abs(r - 1.) * 9.) * step(1., r) * step(.01, body[i].z); }
+  float inside = 1., ring = 0.; for (int i = 0; i < SHOWN; i++) { float r = length(p - body[i].xy) / max(body[i].z, 1e-4); inside *= ss(.985, 1.015, r); ring += exp(-abs(r - 1.) * 9.) * step(1., r) * step(.01, body[i].z); }
   float many = mix(16., 74., FINE);
 #if !defined(GLOW) && !defined(PRISM)
 #define CORDS                            // thick cords, for finishes that light a surface
@@ -275,6 +278,7 @@ const KNOBS = [
   { id: "fine", name: "Detail", min: 0, max: 100, show: v => v + "%" },
   { id: "angle", name: "Angle", min: -180, max: 180, show: v => v + "°" },
   { id: "deep", name: "Shadow", min: 0, max: 100, show: v => v + "%" },
+  { id: "circles", name: "Circles", min: 0, max: 8, only: "field", show: v => v },
 ];
 
 // ---------- colours, mixed so they never turn grey ----------
@@ -338,16 +342,18 @@ function roll() {
 }
 const PARTS = { shape: SHAPES, bend: BENDS, finish: FINISHES };
 const b36 = (n, w) => Math.round(n).toString(36).padStart(w, "0");
-const codeOf = m => "m" + Object.keys(PARTS).map(k => b36(PARTS[k].findIndex(p => p.id === m[k]), 1)).join("") + b36(m.word, 1) + b36(m.seed, 5) + b36(m.bendy, 2) + b36(m.fine, 2) + b36(m.angle + 180, 2) + b36(m.deep, 2) + m.colours.map(c => c.slice(1)).join("");
+const codeOf = m => "m" + Object.keys(PARTS).map(k => b36(PARTS[k].findIndex(p => p.id === m[k]), 1)).join("") + b36(m.word, 1) + b36(m.seed, 5) + b36(m.bendy, 2) + b36(m.fine, 2) + b36(m.angle + 180, 2) + b36(m.deep, 2) + m.colours.map(c => c.slice(1)).join("") + (m.shape === "field" && m.circles !== born(m) ? m.circles : "");
 function readCode(s) {
-  if (!/^m[0-9a-z]{17}[0-9a-f]{30}$/.test(s || "")) return null;
+  if (!/^m[0-9a-z]{17}[0-9a-f]{30}[0-8]?$/.test(s || "")) return null;
   const n = (a, w) => parseInt(s.substr(a, w), 36), m = {}; let i = 1;
   for (const k in PARTS) { const p = PARTS[k][n(i++, 1)]; if (!p) return null; m[k] = p.id; }
   m.word = n(4, 1) % 9; m.seed = n(5, 5); m.bendy = Math.min(100, n(10, 2)); m.fine = Math.min(100, n(12, 2)); m.angle = Math.min(180, n(14, 2) - 180); m.deep = Math.min(100, n(16, 2));
-  m.colours = [0, 1, 2, 3, 4].map(k => "#" + s.substr(18 + k * 6, 6)); return m;
+  m.colours = [0, 1, 2, 3, 4].map(k => "#" + s.substr(18 + k * 6, 6)); if (s[48]) m.circles = +s[48]; return m;
 }
-const amounts = m => [m.bendy / 100, m.fine / 100, m.angle, m.deep / 100];
+function born(m) { const q = chance(m.seed * 7919 + 77 * 131 + 5), r = Array.from({ length: 112 }, q); return 2 + (r[107] > .45) + (r[111] > .45); }      // how many circles this seed has by itself, so links without a number keep theirs
+const amounts = (R, m) => { R.set([m.bendy / 100, m.fine / 100, m.angle, m.deep / 100]); R[204] = m.circles ?? 0; };
 function dress(m) {                      // from a recipe to something the page can draw
+  if (m.shape === "field") m.circles ??= born(m);
   const [a, b, c] = Object.keys(PARTS).map(k => PARTS[k].find(p => p.id === m[k])), s = { made: m, key: `${a.id}.${b.id}.${c.id}`, glsl: (b.id === "mirror" ? "#define MIRRORED\n" : "") + (b.id === "reeds" ? "#define REEDED\n" : "") + (c.id === "chrome" || c.id === "lines" ? "#define RAISED\n" : "") + `#define ${c.id.toUpperCase()}\n` + MAKER + a.glsl + "\n" + b.glsl + SEEN + c.glsl, noise: [1.1, 1.7, 2.6, .8], smooth: .02, at: [0, 0], grain: .022, data: r => Array.from({ length: 208 }, () => r(0, 1)) };
   tint(s); s.text = `${FEEL[c.id]} ${a.name.toLowerCase()} ${SAY[b.id]}`; return s;
 }
