@@ -60,7 +60,7 @@ async function make(v, tell, job) {
   try {
     awake = await navigator.wakeLock?.request("screen").catch(() => null);
     const fast = gl.getExtension("KHR_parallel_shader_compile"); gl.bindVertexArray(gl.createVertexArray());
-    const begin = f => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
+    const begin = f => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vertexOf(f)], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
     const scene = begin(COMMON.replace("300 es\n", "300 es\n#define LOOP\n") + v.glsl + MAIN), copy = begin(COPY);
     while (fast && !gl.getProgramParameter(scene, fast.COMPLETION_STATUS_KHR)) { if (job.stop) throw { code: "stopped" }; await new Promise(r => setTimeout(r, 16)); }
     for (const p of [scene, copy]) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join("\n") || "shader");

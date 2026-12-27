@@ -6,7 +6,7 @@
 
 <p align="center"><b><a href="https://sharknado55.github.io/afterglow/">Open Afterglow in your browser</a></b></p>
 
-- Nineteen presets, plus endless new ones made from 13 shapes, 7 bends, 7 finishes and your own colours
+- Nineteen presets, plus endless new ones made from 15 shapes, 7 bends, 7 finishes and your own colours
 - The pointer pushes the picture around like liquid (switch it off under Tune)
 - Antialiasing that only redraws the pixels on an edge (switch it off under Tune for more speed)
 - Soft water drops when you touch it (switch them off under Tune or with `M`)

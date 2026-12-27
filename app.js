@@ -88,7 +88,7 @@ gl.bindVertexArray(gl.createVertexArray());
 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 function begin(frag) {
   const p = gl.createProgram();
-  for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); }
+  for (const [t, s] of [[gl.VERTEX_SHADER, vertexOf(frag)], [gl.FRAGMENT_SHADER, frag]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); }
   gl.linkProgram(p); return p;
 }
 function done(p) {
@@ -331,7 +331,7 @@ function drop(i) {
 let ahead = null, doomed = null;       // the next new wallpaper, built before anybody asks for it; the one being removed
 const ready = () => !busy && !next && trip.v.x > .6;
 function fresh(part) {
-  if (!ready()) return; const s = part ? dress({ ...roll(), ...part.shape === "silk" && { ...DRAPE, ...SCENES[st.scene].id === "silk" && { colours: RED } }, ...part }) : ahead || dress(roll()), r = $("plus").getBoundingClientRect(); if (!part) ahead = null;
+  if (!ready()) return; const s = part ? dress({ ...roll(), ...basic(part.shape, SCENES[st.scene].id), ...part }) : ahead || dress(roll()), r = $("plus").getBoundingClientRect(); if (!part) ahead = null;
   if (SCENES.length - FIRST >= ROOM) drop(SCENES.findIndex((o, i) => o.made && i !== st.scene && i !== trip.from));
   add(s); LIVE ? go(SCENES.length - 1, W * Math.random(), H * Math.random()) : go(SCENES.length - 1, r.left + r.width / 2, r.top + r.height / 2); next.judge = true; showMaker();
   if (!st.met && !LIVE) { st.met = true; setTimeout(() => say("Shape it yourself in Make", 4200), 1500); }
@@ -463,7 +463,7 @@ let tab = "make"; const mine = () => next?.swap?.s.made || SCENES[next ? next.i 
 function touched() { const s = SCENES[st.scene]; tint(s); address(); }
 const rows = Object.entries(PARTS).map(([key, list]) => {
   const d = document.createElement("div"), pill = document.createElement("i"); d.className = "chips"; d.role = "group"; d.ariaLabel = key; d.append(pill);
-  for (const p of key === "shape" ? [list.at(-1), ...list.slice(0, -1)] : list) { const b = document.createElement("button"); b.textContent = p.name; b.dataset.id = p.id; d.append(b); b.onclick = () => { const r = b.getBoundingClientRect(); if (mine()?.[key] !== p.id) change({ [key]: p.id }, r.left + r.width / 2, r.top + r.height / 2); }; }
+  for (const p of key === "shape" ? [...list.slice(12).reverse(), ...list.slice(0, 12)] : list) { const b = document.createElement("button"); b.textContent = p.name; b.dataset.id = p.id; d.append(b); b.onclick = () => { const r = b.getBoundingClientRect(); if (mine()?.[key] !== p.id) change({ [key]: p.id }, r.left + r.width / 2, r.top + r.height / 2); }; }
   d.addEventListener("wheel", e => { if (!e.deltaX && d.scrollWidth > d.clientWidth) { e.preventDefault(); d.scrollLeft += e.deltaY; } }, { passive: false });
   const fade = () => { d.classList.toggle("more", d.scrollLeft + d.clientWidth < d.scrollWidth - 4); d.classList.toggle("less", d.scrollLeft > 4); }; d.addEventListener("scroll", fade, { passive: true });
   $("rows").append(d); return { key, d, pill, fade };

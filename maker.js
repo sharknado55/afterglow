@@ -125,6 +125,82 @@ float form(vec2 p) {                    // a falling sheet with soft folds and a
 #endif
   return mix(back, min(v, .86), on);
 }` },
+{ id: "eclipse", name: "Eclipse", glsl: `
+float form(vec2 p) {                    // a dark disc with the light behind one edge; Angle turns the light, and the pointer pulls it
+  float R0 = min(.70, asp * .80) * mix(1.12, .50, FINE); p -= spot(R[3], vec2(.30, .16)) * min(asp, 1.); float r = length(p) + 1e-4, d = (r - R0) / R0, o = max(d, 0.);
+  vec2 u = p / r, sun = vec2(.22 * sin(go(.31) + R[3].z * TAU), -1.) + ax(M * vec2(asp, 1.), R[0].z) * 1.7; sun /= max(length(sun), .05);
+  float c = max(.5 + .5 * dot(u, sun), 0.), wide = pow(c, 2.2), near = pow(c, 16.), out1 = ss(-.004, .004, d), far = length(p - sun * R0) / R0, beat = 1. + .07 * sin(go(.62) + R[3].w * TAU);
+  float ray = max(1. + .60 * N(0, u * 1.9 + .25 * o) + .35 * N(1, u * mix(1.8, 4., R[4].x)) * ss(0., .4, o), .12);
+#ifdef CHROME
+  shade *= .06 + .94 * out1; return mix(.2, .30 * exp(-o * 2.2 + .20 * N(0, u * 1.1)) * (.55 + .45 * wide), ss(-.5, 0., d));      // a low swell around it
+#endif
+#ifdef LINES
+  return mix(.02 + .10 * wide * exp(min(d, 0.) * 5.), .05 + (.14 + .78 * wide) * exp(-o * 1.5 + .35 * N(0, u * 1.2 + .25 * o) * ss(0., .5, o)), ss(-.02, .02, d));      // lines of equal light, closest together where it is brightest
+#endif
+  float w = .0024 + px * .8 + .008 * near * beat, edge = exp(-pow(d / w, 2.)), v = (.62 * wide * exp(-o * 2.6) * ray + .30 * near * exp(-o * 4.) * ray + .45 * beat * exp(-far * 6.) + .035) * out1;
+  v += (1. - out1) * (.16 * wide * exp(d * 12.) + .30 * near * exp(d * 22.)) + edge * (.10 + .60 * wide + .5 * near);
+  rim += (.9 * edge * near + 1.3 * exp(-far * far * 500.) + .35 * exp(-far * 22.)) * beat;
+#ifdef SATIN
+  v = .75 - .75 * exp(-1.2 * v); shade *= .08 + .92 * ss(0., .30, v);
+#endif
+#ifdef VELVET
+  v = 1. - exp(-1.2 * v);
+#endif
+  return v;
+}` },
+{ id: "field", name: "Field", glsl: `
+#define ONCE flat in                     // worked out by place() once for the whole picture, see vertexOf
+ONCE vec4 body[4];                       // where, how big and which line runs into its middle
+vec2 bend(vec2 p);
+vec3 Ns(int k, vec2 p) {                // N and which way it rises
+  vec3 s = vec3(0.); for (int i = 0; i < 7; i++) { vec3 w = W[k * 7 + i]; float a = dot(w.xy, p) + w.z + go((float(i) - 3.) * .11); s += vec3(sin(a), w.xy * cos(a)); }
+  return s * .3402;
+}
+vec3 open(vec2 q) { return vec3(q.y, 0., 1.) + mix(.18, .55, R[3].x) * vec3(1., .7, .7) * Ns(0, q * .7 + vec2(0., .1 * sin(go(.31)))) + .10 * vec3(1., .6, .6) * Ns(1, q * .6); }
+#ifdef EARLY
+vec2 seen(vec2 p) {                     // where a point of the screen lies in the bent picture
+#ifndef REEDED
+  p = bend(p);
+#endif
+  return ax(p, R[0].z);
+}
+void place() {                          // one round body sits under the pointer and up to three more drift about
+  float small = clamp(asp * .8, .55, 1.);
+  body[0] = vec4(seen(M * vec2(asp, 1.) / zoom + at + .05 * vec2(sin(go(.31)), cos(go(.62)))), mix(.20, .38, R[3].y) * small, 0.);
+  for (int i = 1; i < 4; i++) {
+    vec4 r = R[3 + i]; float f = r.x * TAU; body[i] = vec4(seen(spot(r, vec2(asp * .85, .8)) + .13 * vec2(sin(go(.31) + f), cos(go(.31) + f * 2.))), (i == 1 || r.w > .45 ? mix(.08, .26, r.z * r.z) : 0.) * small, 0.);
+    for (int j = i - 1; j >= 0; j--) { vec2 d = body[i].xy - body[j].xy; float l = length(d) + 1e-4, room = body[j].z + body[i].z + .10 * small; body[i].xy += d / l * log(1. + exp((room - l) * 14.)) / 14. * min(body[j].z * body[i].z * 1e4, 1.); }      // they keep out of each other's way
+  }
+  for (int i = 0; i < 4; i++) body[i].w = open(body[i].xy).x;
+}
+#endif
+vec3 flow(vec2 q) {                      // a line keeps one value of this, and every body pushes the lines apart. Then which way it rises
+  vec3 v = open(q);
+  for (int i = 0; i < 4; i++) { vec2 d = q - body[i].xy; float a = body[i].z * body[i].z, r = dot(d, d), k = a / max(r, a), h = body[i].w - v.x; v.yz = v.yz * (1. - k) - (r > a ? h * 2. * k / r : 0.) * d; v.x += h * k; }
+  return v;
+}
+float form(vec2 p) {
+  vec3 g = flow(p); float v = g.x;
+#ifdef LINES
+  return osc(v * mix(.9, 3., FINE));      // this finish draws the lines itself
+#endif
+  float inside = 1., ring = 0.; for (int i = 0; i < 4; i++) { float r = length(p - body[i].xy) / max(body[i].z, 1e-4); inside *= ss(.985, 1.015, r); ring += exp(-abs(r - 1.) * 9.) * step(1., r) * step(.01, body[i].z); }
+  float many = mix(16., 74., FINE);
+#if !defined(GLOW) && !defined(PRISM)
+#define CORDS                            // thick cords, for finishes that light a surface
+  many = mix(5., 20., FINE); shade *= .08 + .92 * inside;
+#endif
+  float tight = length(g.yz), n = v * many, id = floor(n), own = fract(sin(id * 91.17) * 4375.5453), press = ss(.9, 2.6, tight), pulse = pow(max(sin(p.x * (1.1 + own) - go(.94) + own * 40.), 0.), 14.);
+#ifdef CHROME
+  return .45 * inside + inside * .55 / many * cos(TAU * n) * ss(.03, .08, 1. / (many * tight));      // low, or the shine breaks up
+#endif
+#ifdef CORDS
+  return inside * mix(.42, (.5 - .5 * cos(TAU * n)) * (.55 + .30 * own + .15 * press), ss(.02, .05, 1. / (many * tight)));
+#endif
+  float away = abs(fract(n) - .5) / (many * max(tight, .02)), w = max(px * .8, .0014), line = 1. - ss(w * .5, w * 1.7, away);
+  line = mix(min(3. * w * many * tight, 1.), line, ss(px * 2., px * 5., 1. / (many * tight)));
+  rim += inside * line * pulse * .55; return inside * (.04 + .10 * press + .14 * ring + line * (.22 + .22 * own + .62 * press + .5 * pulse));
+}` },
 ];                                     // new shapes go last, because a wallpaper's code holds their number
 
 const BENDS = [
@@ -240,13 +316,23 @@ const FEEL = { glow: "Glowing", satin: "Satin", chrome: "Chrome", velvet: "Velve
 
 // ---------- recipes ----------
 let lately = [];
-const DRAPE = { bend: "flow", finish: "glow", bendy: 20, fine: 30, angle: 30, deep: 10 }, RED = ["#080002", "#5a0310", "#d30f2a", "#ff7a66", "#ffb84d"];      // Silk picked by hand starts out as plain silk, not as a surprise
+const PLAIN = {                          // picked by hand, these start out like the preset of that name, not as a surprise. Its colours come along when that preset is the one on show
+  silk: [{ bend: "flow", finish: "glow", bendy: 20, fine: 30, angle: 30, deep: 10 }, ["#080002", "#5a0310", "#d30f2a", "#ff7a66", "#ffb84d"]],
+  eclipse: [{ bend: "flow", finish: "glow", bendy: 0, fine: 60, angle: 0, deep: 0 }, ["#010208", "#0b2055", "#2a66d8", "#8ab8ff", "#fbfdff"]],
+  field: [{ bend: "flow", finish: "glow", bendy: 10, fine: 48, angle: -22, deep: 0 }, ["#010208", "#0c2360", "#2a66d8", "#8ab8ff", "#fbfdff"]],
+};
+const basic = (shape, on) => PLAIN[shape] ? { ...PLAIN[shape][0], ...on === shape && { colours: PLAIN[shape][1] } } : {};
 function roll() {
   const q = Math.random, pick = l => l[Math.floor(q() * l.length)], r = (a, b) => Math.round(a + (b - a) * q());
   let shape; do shape = pick(SHAPES).id; while (lately.includes(shape)); lately = [shape, ...lately].slice(0, 5);
   const finish = q() < .8 ? pick(["glow", "satin", "satin", "chrome", "velvet", "prism"]) : pick(["lines", "dots"]), colours = palette(q, roll.hue); roll.hue = hueOf(colours[2]);
   if (shape === "threads") return { ...{ shape, bend: pick(["flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism"]) }, ...rest(colours) };
   if (shape === "silk") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs", "tunnel", "reeds"]), finish: pick(["glow", "glow", "satin", "chrome", "velvet", "prism"]) }, ...rest(colours) };
+  if (shape === "field") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "glow", "satin", "satin", "velvet", "prism", "lines", "dots"]) }, ...rest(colours) };
+  if (shape === "eclipse") {               // needs a dark sky, and its light inside the picture
+    let c = colours; while (lab(c[0])[0] > .4) c = palette(q, roll.hue); roll.hue = hueOf(c[2]);
+    return { shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism", "velvet", "lines", "lines", "dots"]), ...rest(c), bendy: r(5, 40), fine: r(25, 80), deep: r(0, 30) };
+  }
   return { shape, bend: pick(BENDS).id, finish, ...rest(colours) };
   function rest(colours) { return { colours, seed: 1 + Math.floor(q() * 1.6e6), word: Math.floor(q() * 9), bendy: r(15, 80), fine: q() < .7 ? r(5, 45) : r(45, 85), angle: r(-180, 180), deep: r(30, 80) }; }
 }
@@ -262,7 +348,7 @@ function readCode(s) {
 }
 const amounts = m => [m.bendy / 100, m.fine / 100, m.angle, m.deep / 100];
 function dress(m) {                      // from a recipe to something the page can draw
-  const [a, b, c] = Object.keys(PARTS).map(k => PARTS[k].find(p => p.id === m[k])), s = { made: m, key: `${a.id}.${b.id}.${c.id}`, glsl: (b.id === "mirror" ? "#define MIRRORED\n" : "") + (c.id === "chrome" || c.id === "lines" ? "#define RAISED\n" : "") + MAKER + a.glsl + "\n" + b.glsl + SEEN + c.glsl, noise: [1.1, 1.7, 2.6, .8], smooth: .02, at: [0, 0], grain: .022, data: r => Array.from({ length: 208 }, () => r(0, 1)) };
+  const [a, b, c] = Object.keys(PARTS).map(k => PARTS[k].find(p => p.id === m[k])), s = { made: m, key: `${a.id}.${b.id}.${c.id}`, glsl: (b.id === "mirror" ? "#define MIRRORED\n" : "") + (b.id === "reeds" ? "#define REEDED\n" : "") + (c.id === "chrome" || c.id === "lines" ? "#define RAISED\n" : "") + `#define ${c.id.toUpperCase()}\n` + MAKER + a.glsl + "\n" + b.glsl + SEEN + c.glsl, noise: [1.1, 1.7, 2.6, .8], smooth: .02, at: [0, 0], grain: .022, data: r => Array.from({ length: 208 }, () => r(0, 1)) };
   tint(s); s.text = `${FEEL[c.id]} ${a.name.toLowerCase()} ${SAY[b.id]}`; return s;
 }
 function tint(s) {

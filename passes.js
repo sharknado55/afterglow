@@ -6,6 +6,8 @@ const LITE = /[?&]lite\b/.test(location.search) || matchMedia("(pointer: coarse)
 const VERT = `#version 300 es
 out vec2 uv;
 void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
+// A shape with a place() works some things out once for the whole picture instead of for every pixel. The same code then runs here, up to where the pixels begin.
+const vertexOf = f => f.includes("#define ONCE flat in") ? f.slice(0, f.indexOf(MAIN)).replace("in vec2 uv; out vec4 o;", "out vec2 uv;").replace("#define ONCE flat in", "#define EARLY\n#define ONCE flat out") + VERT.slice(VERT.indexOf("void main")).replace("{", "{ place();") : VERT;
 
 const HEAD = `#version 300 es
 precision highp float;
