@@ -664,7 +664,7 @@ function tick(ms) {
     tex(b.S, 0, fog[0].tex); gl.uniform1f(b.lod, 0); gl.uniform2f(b.by, 0, 2 / fog[0].h); draw(fog[1]);
     }
     shownTex = S.tex;
-    for (let k = 0; k < SCENES.length; k++) { turnOf = (turnOf + 1) % SCENES.length; if (works[turnOf].p.prog && seen(turnOf)) { paint(turnOf, atlas, { bead: true, asp: 1, tall: 160, at: [turnOf % 8 * 160, Math.floor(turnOf / 8) * 160, 160, 160] }); beads[turnOf].pop.goal = 1; break; } }
+    for (let k = 0; k < SCENES.length; k++) { turnOf = (turnOf + 1) % SCENES.length; if (works[turnOf].p.prog && seen(turnOf)) { paint(turnOf, atlas, { bead: true, flip: true, asp: 1, tall: 160, at: [turnOf % 8 * 160, Math.floor(turnOf / 8) * 160, 160, 160] }); beads[turnOf].pop.goal = 1; break; } }
     }
   }
   if (cur && !shownTex) return;

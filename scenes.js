@@ -406,4 +406,41 @@ vec3 scene(vec2 p) {
   float r = length((q - vec2(0., 1.02)) * vec2(1., 1.3)); c += vec3(1., .022, .010) * exp(-r * 2.7) * (.75 + .2 * sin(go(.94))) + vec3(1., .62, .25) * exp(-r * r * 40.) * 1.2;
   return 1. - exp(-c * 1.4);
 }` },
+{ id: "bliss", name: "Bliss", solid: true, text: "A green hill, a blue sky and nowhere to be", accent: "#5fa8ff", grain: .015, noise: [.9, 1.3, 1.8, 2.4], smooth: .02, at: [.35, 0],
+  stops: [[0,"#1c4d08"],[.25,"#5b9a1c"],[.5,"#a9cf3a"],[.7,"#3f86e6"],[.86,"#9cc6f7"],[1,"#ffffff"]], data: r => [r(0, 60), r(0, 60), r(0, 60), r(0, 60)], glsl: `
+float hs(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1., 0.)), f.x), mix(hs(i + vec2(0., 1.)), hs(i + 1.), f.x), f.y); }
+float puff(vec2 q, int n) {            // soft heaps on heaps
+  float s = 0., a = .5; for (int i = 0; i < n; i++) { s += a * vn(q); q = mat2(1.6, 1.2, -1.2, 1.6) * q + 7.3; a *= .5; } return s;
+}
+float heap(vec2 p, int n) {            // how thick the cloud is at p: a few places where clouds gather, broken up by the noise
+  float far = 1. / (.62 - p.y * .55); vec2 q = vec2(p.x * far - sway(.018), p.y * far * 1.9);
+  float room = .30 * gs(length((p - vec2(-1.05, -.62)) * vec2(.8, 1.5)), .62) + .34 * gs(length((p - vec2(.18, -.42)) * vec2(.75, 1.9)), .42) + .26 * gs(length((p - vec2(1.35, -.70)) * vec2(.8, 1.6)), .50) + .20 * gs(p.y - .02, .13);
+  return puff(q * 2.1 + R[0].xy + .10 * vec2(sin(go(.31) + q.y * 2.), cos(go(.31) + q.x * 2.)), n) - .74 + room;
+}
+vec3 scene(vec2 p) {
+  float x = p.x, main = .37 - .27 * exp(-pow((x - .75) / 1.25, 2.)) + .022 * sin(1.9 * x + .4), tuft = .005 * vn(vec2(x * 80., 1.)) + .004 * vn(vec2(x * 210., 7.)), back = .27 + .05 * sin(1.3 * x + 2.6) + .010 * sin(4.1 * x);
+  float w = max(px * 1.3, .0015); vec3 c;
+  if (p.y < min(main, back) + w + .012) {
+    float up = clamp((.35 - p.y) / 1.35, 0., 1.); c = mix(vec3(.45, .66, .93), vec3(.105, .31, .80), ss(0., .42, up)); c = mix(c, vec3(.022, .125, .56), ss(.30, 1., up));
+    float thin = puff(vec2((x - sway(.02)) * .9 + p.y * 1.3, p.y * 5. - x * 1.1) + R[0].zw, 4) * (.6 + .4 * vn(p * 1.3 + R[0].wx)); c = mix(c, vec3(.80, .88, .97), .55 * ss(.36, .72, thin) * ss(.05, .5, up));
+    float h = heap(p, 6), on = ss(.0, .17, h);
+    if (on > .001) { float l = heap(p + vec2(-.05, -.10), 4), lit = clamp(.60 + 3.4 * (h - l) - .35 * ss(.15, .6, h), 0., 1.); c = mix(c, mix(vec3(.30, .41, .62), vec3(1., 1., .985), lit), on * .97); }
+    float hill = .235 + .022 * sin(2.3 * x + 1.) + .012 * sin(6.1 * x) + .012 * vn(vec2(x * 9., 3.)); c = mix(c, mix(vec3(.17, .33, .55), vec3(.30, .47, .60), ss(0., .07, p.y - hill)), ss(-w, w, p.y - hill) * .85);
+  }
+  for (int k = 0; k < 2; k++) {        // the hill behind, then the one in front
+    float d = p.y - (k == 0 ? back : main); if (k == 1) d += .006 - tuft; if (d < -w) continue; float edge = ss(-w, w, d); if (k == 1) d += tuft; if (k == 0 && p.y > main + w) continue;
+    float e = max(d, 0.), z = 1. / (e + .15), K = k == 0 ? 2.2 : 1.; vec2 g = vec2(x * z * .55, z * 1.5) * K + float(k) * 9.;
+    float tall = 1.5 * z * z * px * K, wide = z * .55 * px * K, t = 0., a = .34, f = 6., thin = 1.6;
+    for (int i = 0; i < 6; i++) {      // tufts, then blades: each step finer and more upright, and gone before it is finer than a dot
+      float keep = ss(.75, .25, f * max(tall, wide * thin)); if (keep > 0.) t += a * keep * (vn(vec2(g.x * f * thin + .35 * sin(g.y * f * .7), g.y * f) + float(i) * 5.) - .5); a *= 1.12; f *= 2.1; thin *= 1.55;
+    }
+    float sun = .57 + .26 * N(0, vec2(x * .8 - sway(.03), d * 3.)) + .10 * N(1, vec2(x * 1.6, d * 6.)) + .16 * exp(-e * 6.) - .34 * gs(length((p - vec2(-1.2, .85)) * vec2(.6, 1.5)), .6) - .20 * gs(d - .15 - .10 * sin(1.3 * x + 1.), .07) * ss(.9, -.6, x) + .10 * ss(-.4, 1.4, x);
+    float wind = .06 * sin(5. * x + 9. * d + 2. * N(2, p) - go(1.25)); sun = .5 + .5 * tanh(2.1 * (sun + wind + .62 * t - .5));
+    vec3 grass = mix(vec3(.016, .085, .004), vec3(.095, .30, .010), ss(0., .5, sun)); grass = mix(grass, vec3(.37, .58, .035), ss(.42, 1., sun));
+    if (k == 0) grass = mix(grass, vec3(.30, .48, .40), .28);
+    c = mix(c, grass, edge);
+  }
+  return clamp(c, 0., 1.);
+}` },
 ];
