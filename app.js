@@ -358,7 +358,9 @@ function arrive() {
   beads.forEach((b, k) => b.el.setAttribute("aria-pressed", k === i));
   address();
 }
-function address() { if (location.hash !== "#" + SCENES[st.scene].id) try { history.replaceState(null, "", "#" + SCENES[st.scene].id); } catch {} }
+// Every preset has a page of its own, w/field/ for one, so a pasted link shows that wallpaper. That page only sends people here, where the address stays the same.
+const HOME = location.pathname.replace(/[^/]*$/, ""), PAGES = !LIVE && !window.claude && location.protocol.startsWith("http"); for (const l of document.querySelectorAll("link[href]")) l.href = l.href;      // the links must not follow the address
+function address() { const s = SCENES[st.scene], to = PAGES ? HOME + (s.made ? "" : `w/${s.id}/`) + location.search + (s.made ? "#" + s.id : "") : "#" + s.id; if (PAGES ? location.pathname + location.search + location.hash !== to : location.hash !== to) try { history.replaceState(null, "", to); } catch {} }
 let accent = [0, .6, 1];
 function colour() {
   accent = turned(SCENES[st.scene].accent, st.hue * Math.PI / 180);
@@ -543,7 +545,7 @@ async function video(size, tell) {
 }
 function liveLink() {          // carries everything that isn't as it comes, because the page behind the desktop has a memory of its own
   const q = PARAMS.filter(p => st[p.id] !== p.start).map(p => `&${p.id}=${st[p.id]}`), s = SCENES[st.scene]; if (!s.made && st.seeds[st.scene]) q.push("&seed=" + st.seeds[st.scene]); if (!st.mouse) q.push("&mouse=0"); if (!st.aa) q.push("&aa=0"); if (st.every) q.push("&every=10");
-  return (inside || !location.protocol.startsWith("http") ? "https://sharknado55.github.io/afterglow/" : location.origin + location.pathname) + "?live" + q.join("") + "#" + s.id;
+  return (inside || !location.protocol.startsWith("http") ? "https://sharknado55.github.io/afterglow/" : location.origin + HOME) + "?live" + q.join("") + "#" + s.id;
 }
 async function copyLive() {
   const link = liveLink(); let ok = true;
@@ -690,7 +692,7 @@ function boot(d) {
   if (LIVE) { root.classList.add("alone"); hidden = true; shown.jump(0); if (EVERY) setInterval(() => fresh(), EVERY * 60000); }
   recall(d); selF.jump(st.scene); selB.jump(st.scene); trip.from = st.scene; even(st.aa, true); sliders.forEach(s => s.set()); choose(st.kind); show(tab); measure(); build(works[st.scene].p); colour(); title(st.scene, true);
   beads.forEach((b, k) => b.el.setAttribute("aria-pressed", k === st.scene)); addEventListener("resize", measure); document.fonts?.ready.then(measure);
-  follow(st.scene, true); requestAnimationFrame(t => { before = t; tick(t + 16); });
+  follow(st.scene, true); if (location.hash) address(); requestAnimationFrame(t => { before = t; tick(t + 16); });
 }
 window.afterglow = { st, works, render, SIZES, go, hide, trip, fresh, change, show, SCENES, dress, roll, work, paint, judge, programs, load, sharp, video, liveLink };      // for trying things in the console
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
