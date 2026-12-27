@@ -143,10 +143,11 @@ function built(w, force) {
   w.prog = done(w.wait); w.wait = null; w.bad = !w.prog;
   return !!w.prog;
 }
+const clock = () => { const d = new Date(); return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400; };      // how much of the day is over, for wallpapers that follow it
 function paint(i, to, o = {}) {
   const w = o.as?.w || works[i], a = use(w.p.prog), s = o.as?.s || SCENES[i], asp = o.asp || W / H, z = soft.zoom.x / 100;
   tex(a.F, 0, o.bead ? blank.tex : water[0].tex); tex(a.L, 1, w.lut); tex(a.P, 3, o.once?.tex || blank.tex); gl.uniform1f(a.aa, o.once ? o.looks || 5 : 0);
-  gl.uniform1f(a.T, w.T); gl.uniform1f(a.asp, asp); gl.uniform1f(a.zoom, o.bead ? 1 : z); gl.uniform1f(a.hue, soft.hue.x * Math.PI / 180);
+  gl.uniform1f(a.T, w.T); gl.uniform1f(a.day, clock()); gl.uniform1f(a.asp, asp); gl.uniform1f(a.zoom, o.bead ? 1 : z); gl.uniform1f(a.hue, soft.hue.x * Math.PI / 180);
   gl.uniform1f(a.twist, o.twist || 0); gl.uniform1f(a.liquid, halves ? soft.liquid.x / 50 * mouse.x : 0); gl.uniform1f(a.flip, o.flip ? 1 : 0); gl.uniform1f(a.px, 2 / (o.tall || to.h) / z);
   gl.uniform2f(a.M, o.bead ? 0 : lean[0].x, o.bead ? 0 : lean[1].x); gl.uniform2f(a.org, trip.org[0], trip.org[1]);
   const k = o.bead ? 1 : clamp((1.25 - asp) / .7, 0, 1); gl.uniform2f(a.at, s.at[0] * k, s.at[1] * k);
@@ -536,7 +537,7 @@ async function video(size, tell) {
   const s = SCENES[st.scene], w = works[st.scene], asp = size.w / size.h, z = soft.zoom.x / 100, k = clamp((1.25 - asp) / .7, 0, 1), time = seconds(), pixels = size.w * size.h; job = { stop: false };
   try {
     return await film.make({ glsl: s.glsl, lut: table(s), nums: { W: w.nums.W.slice(), R: w.nums.R.slice() }, w: size.w, h: size.h, fps: st.fps, seconds: time, M: [lean[0].x, lean[1].x], at: [s.at[0] * k, s.at[1] * k],
-      values: { T: w.T, LEN: Math.max(14, time * soft.flow.x / 40), asp, zoom: z, hue: soft.hue.x * Math.PI / 180, px: 2 / size.h / z }, grain: s.grain * soft.grain.x / 100 * Math.min(1, Math.max(size.w, size.h) / 2400 + .3) * .7,
+      values: { T: w.T, day: clock(), LEN: Math.max(14, time * soft.flow.x / 40), asp, zoom: z, hue: soft.hue.x * Math.PI / 180, px: 2 / size.h / z }, grain: s.grain * soft.grain.x / 100 * Math.min(1, Math.max(size.w, size.h) / 2400 + .3) * .7,
       bitrate: Math.round((pixels > 8e6 ? 38 : pixels > 4e6 ? 28 : pixels > 3e6 ? 26 : 16) * (st.fps === 60 ? 1 : .65)) * 1e6, aa: st.aa, sharp: LITE || st.aa || pixels > 8e6 ? 1 : pixels > 3e6 ? 1.5 : 2 }, tell, job);
   } finally { job = null; }
 }

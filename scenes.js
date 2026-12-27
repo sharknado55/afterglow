@@ -8,7 +8,7 @@ const COMMON = `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 uv; out vec4 o;
-uniform float T, asp, zoom, hue, twist, liquid, flip, px;
+uniform float T, asp, zoom, hue, twist, liquid, flip, px, day;
 uniform vec2 M, org, at;
 uniform vec4 tile;
 uniform sampler2D F, L;
@@ -430,5 +430,45 @@ vec3 scene(vec2 p) {
   float fold = p.y - (.80 + .05 * (x - .2) * (x - .2) + .02 * x); dash = mix(dash, pal(.20 + .16 * ss(0., .25, fold) + .10 * exp(-max(fold, 0.) * 30.) * (1. - lit)), ss(-w, w, fold));
   c = mix(c, dash, ss(-w, w, d));
   return c;
+}` },
+{ id: "eclipse", name: "Eclipse", solid: true, text: "A black sun whose light tells the time of day", accent: "#6f9dff", grain: .03, noise: [2.2, 4.5], smooth: .02, at: [0, 0],
+  stops: [[0,"#010103"],[.12,"#02040b"],[.26,"#050c22"],[.42,"#0b2055"],[.58,"#1d4bb0"],[.72,"#4f8cf0"],[.85,"#a9cdff"],[1,"#fbfdff"]],
+  data: r => [r(.92, 1.06), r(0, 6.28), r(0, 6.28), r(.8, 1.25)], glsl: `
+vec3 scene(vec2 p) {                   // the light stands where the sun does: left at six in the morning, top at noon, right at six, bottom at midnight
+  float R0 = min(.70, asp * .80) * R[0].x, r = length(p) + 1e-4, d = (r - R0) / R0; vec2 u = p / r, sun = vec2(-sin(day * TAU), cos(day * TAU)) + M * vec2(asp, 1.) * 1.7; sun /= max(length(sun), .05);
+  float c = dot(u, sun), wide = pow(max(.5 + .5 * c, 0.), 2.6), near = pow(max(.5 + .5 * c, 0.), 18.), o = max(d, 0.), beat = 1. + .07 * sin(go(.62) + R[0].y), out1 = ss(-.003, .003, d);
+  vec2 s = p - sun * R0 * 1.004; float far = length(s) / R0; const vec3 ICE = vec3(.62, .80, 1.), SKY = vec3(.10, .32, 1.), DEEP = vec3(.012, .05, .26);
+  float ray = max(1. + .55 * N(0, u * 2.1 + .25 * o) + .30 * N(1, u * 3.) * ss(0., .4, o), .15);     // the light around it, combed into soft rays
+  vec3 col = DEEP * (.45 * wide * exp(-o * 3.) * ray + .012) + SKY * ((.012 + .16 * wide) * exp(-o * 13.) + .16 * near * exp(-o * 4.5) * ray + .62 * beat * exp(-far * 7.) + .022 * exp(-far * 2.2));
+  col = (col + ICE * .8 * beat * exp(-far * 14.)) * out1;
+  float w = .0020 + .0075 * near * beat, rim = exp(-pow(d / w, 2.)), soft = .22 * exp(-abs(d) / (w * 3.5));     // the edge itself
+  col += (mix(SKY * .9, mix(ICE, vec3(1.), near), ss(0., .75, wide)) * rim + mix(SKY, ICE * vec3(.6, .85, 1.), near) * soft) * (.07 + .85 * wide + 3. * near);
+  col += (1. - out1) * (SKY * (.030 * wide * exp(d * 14.) + .16 * near * exp(d * 26.) + .010 * exp(-far * 3.)) + DEEP * .008);      // a little spills over the edge
+  col += ICE * (vec3(2.2) * exp(-far * far * 700.) + .6 * exp(-far * 28.) * vec3(.55, .8, 1.)) * beat;
+  return 1. - exp(-col * 1.5);
+}` },
+{ id: "field", name: "Field", text: "Lines of force, parting around your hand", accent: "#4f8cf0", grain: .025, noise: [.75, 1.5], smooth: .02, at: [0, 0],
+  stops: [[0,"#010103"],[.14,"#03060f"],[.30,"#0a1838"],[.46,"#15357c"],[.62,"#2a66d8"],[.76,"#64a2ff"],[.89,"#c2dcff"],[1,"#ffffff"]],
+  data: r => [r(-32, -12), r(.30, .46), r(0, 6.28), r(0, 6.28), r(-1.2, -.7), r(-.5, .5), r(.7, 1.2), r(-.5, .5)], glsl: `
+vec3 body[3];
+float open(vec2 q) { return q.y + R[0].y * N(0, q + vec2(0., .1 * sin(go(.31)))) + .10 * N(1, q); }
+float flow(vec2 q) {                   // each line keeps one value of this; round bodies push the lines apart
+  float v = open(q);
+  for (int i = 0; i < 3; i++) { vec2 d = q - body[i].xy; float a = body[i].z * body[i].z, r = dot(d, d); v = mix(v, open(body[i].xy), a / max(r, a)); }
+  return v;
+}
+float rnd1(float n) { return fract(sin(n * 91.17) * 4375.5453); }
+vec3 scene(vec2 p) {
+  vec2 q = ax(p, R[0].x); float small = clamp(asp * .8, .55, 1.);
+  body[0] = vec3(ax(M * vec2(asp, 1.) / zoom + at + .05 * vec2(sin(go(.31)), cos(go(.62))), R[0].x), .30 * small);
+  for (int i = 0; i < 2; i++) { vec4 b = R[1]; vec2 c = i == 0 ? b.xy : b.zw; float f = float(i) * 2.4 + R[0].z; body[i + 1] = vec3(c * vec2(small, 1.) + .13 * vec2(sin(go(.31) + f), cos(go(.31) + f * 2.)), (i == 0 ? .13 : .17) * small);
+    vec2 d = body[i + 1].xy - body[0].xy; float l = length(d) + 1e-4, room = body[0].z + body[i + 1].z + .10 * small; body[i + 1].xy += d / l * log(1. + exp((room - l) * 14.)) / 14.; }      // the big one pushes the small ones out of its way
+  float h = .002, many = 44., v = flow(q), tight = length(vec2(flow(q + vec2(h, 0.)), flow(q + vec2(0., h))) - v) / h, n = v * many, id = floor(n);
+  float away = abs(fract(n) - .5) / (many * max(tight, .02)), w = max(px * .8, .0013), line = 1. - ss(w * .5, w * 1.7, away), crowd = ss(px * 2., px * 5., 1. / (many * tight));
+  line = mix(min(3. * w * many * tight, 1.), line, crowd);
+  float own = rnd1(id), run1 = sin(q.x * (1.1 + own) - go(.94) + own * 40.), pulse = pow(max(run1, 0.), 14.), press = ss(.9, 2.6, tight);
+  float lit = .20 + .16 * own + .52 * press + .42 * pulse; vec3 c = pal(.04 + .05 * press) + pal(lit) * line * (.30 + .9 * press + 1.1 * pulse);
+  float inside = 1.; for (int i = 0; i < 3; i++) { float r = length(q - body[i].xy) / body[i].z; inside *= ss(.985, 1.015, r); c += pal(.55) * .10 * exp(-abs(r - 1.) * 9.) * step(1., r); }
+  return 1. - exp(-c * mix(0., 1.7, inside) - pal(.03) * (1. - inside));
 }` },
 ];
