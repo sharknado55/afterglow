@@ -406,4 +406,34 @@ vec3 scene(vec2 p) {
   float r = length((q - vec2(0., 1.02)) * vec2(1., 1.3)); c += vec3(1., .022, .010) * exp(-r * 2.7) * (.75 + .2 * sin(go(.94))) + vec3(1., .62, .25) * exp(-r * r * 40.) * 1.2;
   return 1. - exp(-c * 1.4);
 }` },
+{ id: "waiting", name: "Waiting", solid: true, text: "Street lights coming on in a blue evening", accent: "#7fa9d6", grain: .025, noise: [.7, 1.2, 1.6], smooth: .02, at: [.38, 0],
+  stops: [[0,"#04060b"],[.16,"#0a1424"],[.32,"#15304f"],[.48,"#2c587f"],[.64,"#568bb2"],[.80,"#9cc3dd"],[.92,"#cfe0ea"],[1,"#f1f5f5"]],
+  data: r => {                         // every light: x, y, size, and what it is (0 to 1 a street lamp, 2 a cool one, 3 a tail light)
+    const d = [], X = .38, Y = .20, put = (x, y, s, k) => d.push(x, y, s, k);
+    [.13, .25, .46, .84, 1.5].forEach(s => put(X - 1.25 * s + r(-.12, .12) * s, Y - .62 * s + r(-.12, .12) * s, (.016 + .115 * s) * r(.8, 1.2), r(0, 1)));
+    [.12, .24, .47, .92].forEach(s => put(X + 1.2 * s + r(-.14, .14) * s, Y - .50 * s + r(-.14, .14) * s, (.015 + .105 * s) * r(.8, 1.25), r(0, 1)));
+    for (let i = 0; i < 9; i++) put(X + r(-1, 1) * r(.1, 1.1), Y + r(-.05, .09), r(.010, .044), r(0, 1) < .3 ? 2 : r(.1, .9));
+    put(X - .19, Y + .19, .044, 3); put(X + .15, Y + .19, .044, 3);
+    return d;
+  }, glsl: `
+vec3 scene(vec2 p) {
+  vec2 V = vec2(.38, .20) + .012 * vec2(sin(go(.31)), cos(go(.31))); float x = p.x, up = V.y - p.y, side = sqrt((x - V.x) * (x - V.x) + .035) - .12;
+  float edge = .635 + .034 * (x - .5) * (x - .5) - .035 * x, d = p.y - edge, w = max(px * 1.4, .003);
+  float sky = up - .50 * side + .10 * N(0, p) + .05 * N(1, p * vec2(1., 1.6));   // the evening light opens upward between two dark sides
+  vec3 c = pal(.13 + .72 * ss(-.50, 1.15, sky) + .05 * exp(-side * side * 3.)), hot = vec3(0.), wet = vec3(0.);
+  for (int i = 0; i < 20; i++) {
+    vec4 l = R[i]; float f = float(i), z = l.z, live = .55 + .45 * fract(f * .618) + .18 * sin(go(.62) + f * 2.4); vec2 at = l.xy + z * .22 * vec2(sin(go(.31) + f), cos(go(.31) + f * 1.7));
+    vec3 k = l.w > 2.5 ? vec3(1.7, .03, .02) * (.75 + .25 * sin(go(.31))) : l.w > 1.5 ? vec3(.55, .85, 1.2) * .8 : mix(vec3(1.9, .50, .05), vec3(2.0, .86, .20), l.w);
+    if (d > -w) wet += k * live * mix(1., .34, ss(.03, .16, z)) * gs(x - at.x, z * 1.5 + .06);
+    float r = length(p - at); if (d > w || r > z * 5. + .22) continue;
+    float s = .10 * z + .003, m = ss(s, -s, r - z) * (.55 + .45 * ss(.35, 1., r / z)), dim = mix(1., .34, ss(.03, .16, z));
+    hot += k * live * dim * (m + .11 * exp(-r / (z * .75 + .028)));
+  }
+  c += hot * .95;
+  float e = max(d, 0.), sheen = .5 + .5 * sin(1.1 * x - go(.31) + .6), car = gs(x + 3.4 - 6.8 * fract(run(.07, 1.) + .55), .55);   // now and then a car goes by and lights the edge
+  vec3 dash = pal(.02 + .10 * exp(-e * 9.)) + pal(.62) * (.55 * exp(-e * 70.) + .10 * exp(-e * 14.)) * (.35 + .65 * sheen) * ss(2., .2, side) + vec3(1., .80, .56) * car * (.50 * exp(-e * 45.) + .05 * exp(-e * 8.)) + wet * (.11 * exp(-e * 30.) + .013 * exp(-e * 7.));
+  c += vec3(1., .72, .45) * car * .05 * exp(min(d, 0.) * 7.);
+  c = mix(c, dash, ss(-w, w, d));
+  return 1. - exp(-c * 1.25);
+}` },
 ];
