@@ -14,6 +14,23 @@ float sweep(vec2 p) {
 }
 `;
 
+const LIGHT = `
+float lit(vec3 c) {                     // a coloured picture as one brightness, for the palette. Finishes that light a surface get it as a low relief, dark where nothing shines
+  float v = pow(dot(c, vec3(.25, .33, .42)), .64);
+#if defined(SATIN) || defined(CHROME) || defined(VELVET)
+  shade *= .05 + .95 * ss(.03, .42, v);
+#endif
+#ifdef CHROME
+  return .30 * v;
+#elif defined(SATIN)
+  return .55 * v;
+#elif defined(VELVET)
+  return .75 * v;
+#else
+  return v;
+#endif
+}
+`;
 const SHAPES = [
 { id: "folds", name: "Folds", glsl: `
 float form(vec2 p) {
@@ -204,6 +221,16 @@ float form(vec2 p) {
   line = mix(min(3. * w * many * tight, 1.), line, ss(px * 2., px * 5., 1. / (many * tight)));
   rim += inside * line * pulse * .55; return inside * (.04 + .10 * press + .14 * ring + line * (.22 + .22 * own + .62 * press + .5 * pulse));
 }` },
+{ id: "mach", name: "Mach", glsl: "#define MADE\n" + LIGHT + MACH + `
+float form(vec2 p) {                    // the brightness of the preset, in your colours. Detail sets how close the blades lie, the seed how swept they are and how many flames there are
+  float s = min(1., asp * .95) * mix(.85, 1.15, R[4].x); vec3 c = 1. - exp(-mach(vec2(p.x, -p.y) / s + vec2(.25 * (R[4].y - .5), .10 + .25 * R[4].z)) * 1.6);
+  return lit(c);
+}` },
+{ id: "core", name: "Core", glsl: "#define MADE\n" + LIGHT + CORE + `
+float form(vec2 p) {                    // Detail sets how many rings it has, the seed how far it is turned
+  float s = min(1., asp * .85) * mix(1.45, 2.05, R[4].x); vec3 c = 1. - exp(-core((vec2(p.x, -p.y) - vec2(min(asp * .30, .55), .05) * (.35 + .8 * R[4].y)) / s) * 1.6);
+  return lit(c);
+}` },
 ];                                     // new shapes go last, because a wallpaper's code holds their number
 
 const BENDS = [
@@ -230,8 +257,13 @@ const BENDS = [
 
 const SEEN = `
 float f(vec2 p) { shade = 1.; rim = 0.; return clamp(form(ax(bend(p), R[0].z)), 0., 1.); }
+vec2 rise(vec2 p, float v, float e) {  // how much f grows over a small step right and down. The loop's length isn't written as a number, so a graphics card builds f once and not once per step
+  float s = shade, r = rim; vec2 g = vec2(0.); int n = px > 0. ? 2 : 1;
+  for (int i = 0; i < n; i++) { float d = f(p + (i == 0 ? vec2(e, 0.) : vec2(0., e))) - v; if (i == 0) g.x = d; else g.y = d; }
+  shade = s; rim = r; return g;
+}
 `, LIT = `
-vec3 face(vec2 p, float v, float k) { const float e = .008; float a = f(p + vec2(e, 0.)) - v, b = f(p + vec2(0., e)) - v; vec2 g = vec2(a, b) / e; f(p); return normalize(vec3(-g * k / (1. + .16 * length(g)), 1.)); }
+vec3 face(vec2 p, float v, float k) { const float e = .008; vec2 g = rise(p, v, e) / e; return normalize(vec3(-g * k / (1. + .16 * length(g)), 1.)); }
 const vec3 SUN = vec3(-.4767, -.6674, .5721);
 float shine(vec3 n, float k) { return pow(clamp(dot(n, normalize(SUN + vec3(0., 0., 1.))), 0., 1.), k); }
 `;
@@ -261,8 +293,8 @@ vec3 scene(vec2 p) {
 }` },
 { id: "lines", name: "Lines", glsl: `
 vec3 scene(vec2 p) {
-  const float e = .006; float v = f(p), a = f(p + vec2(e, 0.)) - v, b = f(p + vec2(0., e)) - v, n = 9. + floor(R[2].w * 11.), x = v * n + run(.12, 1.), l = sweep(p); f(p);
-  float d = (.5 - abs(fract(x) - .5)) / (n * length(vec2(a, b)) / e + .5), t = .0024 + px * .7;
+  const float e = .006; float v = f(p); vec2 g = rise(p, v, e); float n = 9. + floor(R[2].w * 11.), x = v * n + run(.12, 1.), l = sweep(p);
+  float d = (.5 - abs(fract(x) - .5)) / (n * length(g) / e + .5), t = .0024 + px * .7;
   return (pal(v * l * .42) * .55 + pal(.35 + .65 * v) * (gs(d, t) + .22 * gs(d, t * 4.5)) * (.18 + .82 * l)) * shade + rim * pal(.95);
 }` },
 { id: "dots", name: "Dots", glsl: `
@@ -324,6 +356,8 @@ const PLAIN = {                          // picked by hand, these start out like
   silk: [{ bend: "flow", finish: "glow", bendy: 20, fine: 30, angle: 30, deep: 10 }, ["#080002", "#5a0310", "#d30f2a", "#ff7a66", "#ffb84d"]],
   eclipse: [{ bend: "flow", finish: "glow", bendy: 0, fine: 60, angle: 0, deep: 0 }, ["#010208", "#0b2055", "#2a66d8", "#8ab8ff", "#fbfdff"]],
   field: [{ bend: "flow", finish: "glow", bendy: 10, fine: 48, angle: -22, deep: 0 }, ["#010208", "#0c2360", "#2a66d8", "#8ab8ff", "#fbfdff"]],
+  mach: [{ bend: "flow", finish: "glow", bendy: 0, fine: 66, angle: 48, deep: 0 }, ["#010103", "#141a6a", "#2b50f0", "#86b4ff", "#f8fbff"]],
+  core: [{ bend: "flow", finish: "glow", bendy: 0, fine: 55, angle: 0, deep: 0 }, ["#01030a", "#0b2c74", "#1f74e6", "#74c4ff", "#f6fcff"]],
 };
 const basic = (shape, on) => PLAIN[shape] ? { ...PLAIN[shape][0], ...on === shape && { colours: PLAIN[shape][1] } } : {};
 function roll() {
@@ -333,11 +367,14 @@ function roll() {
   if (shape === "threads") return { ...{ shape, bend: pick(["flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism"]) }, ...rest(colours) };
   if (shape === "silk") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs", "tunnel", "reeds"]), finish: pick(["glow", "glow", "satin", "chrome", "velvet", "prism"]) }, ...rest(colours) };
   if (shape === "field") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "glow", "satin", "satin", "velvet", "prism", "lines", "dots"]) }, ...rest(colours) };
+  if (shape === "mach") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "wave", "tunnel"]), finish: pick(["glow", "glow", "glow", "satin", "chrome", "velvet", "prism", "lines"]), ...rest(dark(colours)), bendy: r(0, 45), fine: r(20, 90), deep: r(0, 25) };
+  if (shape === "core") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "satin", "prism", "velvet", "dots"]), ...rest(dark(colours)), bendy: r(0, 40), fine: r(20, 90), deep: r(0, 25) };
   if (shape === "eclipse") {               // needs a dark sky, and its light inside the picture
     let c = colours; while (lab(c[0])[0] > .4) c = palette(q, roll.hue); roll.hue = hueOf(c[2]);
-    return { shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism", "velvet", "lines", "lines", "dots"]), ...rest(c), bendy: r(5, 40), fine: r(25, 80), deep: r(0, 30) };
+    return { shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism", "velvet", "lines", "lines", "dots"]), ...rest(dark(colours)), bendy: r(5, 40), fine: r(25, 80), deep: r(0, 30) };
   }
   return { shape, bend: pick(BENDS).id, finish, ...rest(colours) };
+  function dark(c) { while (lab(c[0])[0] > .4) c = palette(q, roll.hue); roll.hue = hueOf(c[2]); return c; }
   function rest(colours) { return { colours, seed: 1 + Math.floor(q() * 1.6e6), word: Math.floor(q() * 9), bendy: r(15, 80), fine: q() < .7 ? r(5, 45) : r(45, 85), angle: r(-180, 180), deep: r(30, 80) }; }
 }
 const PARTS = { shape: SHAPES, bend: BENDS, finish: FINISHES };
