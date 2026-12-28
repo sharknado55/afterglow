@@ -622,4 +622,88 @@ vec3 scene(vec2 p) {
 vec3 scene(vec2 p) { return 1. - exp(-mach(ax((vec2(p.x, -p.y) - vec2(asp * .34, .30)) / min(1., asp * .95), -48. + 3. * M.x)) * 1.6); }` },
 { id: "core", name: "Core", solid: true, text: "Looking into the engine while it burns", accent: "#3a8dff", grain: .022, noise: [2.2, 4.5], stops: BURN, smooth: .02, at: [0, 0], glsl: CORE + `
 vec3 scene(vec2 p) { return 1. - exp(-core((vec2(p.x, -p.y) - vec2(min(asp * .34, .62) - .28 * max(1. - asp, 0.), .10)) / min(1., asp * .85) / 1.8) * 1.6); }` },
+{ id: "bloom", name: "Bloom", text: "Pink satin, opening and never fully open", accent: "#ff5fa8", grain: .022, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#040105"],[.12,"#170318"],[.27,"#4d0a38"],[.43,"#a01258"],[.58,"#ee2c7c"],[.72,"#ff5f9f"],[.86,"#ff9cc4"],[1,"#ffe0ea"]], glsl: `
+vec3 scene(vec2 p) {                   // rings of three folds, each ring lying on the next wider one. They grow and turn, and new ones come out of the middle
+  const float GROW = .36, THREE = TAU / 3., LEAN = .55;
+  vec2 c = vec2(min(asp * .30, .52), .16), q = p - c; float grow = run(.17, 1.), fr = grow - floor(grow);
+  q += .050 * vec2(N(0, p * .8), N(0, p.yx * .8 + 3.));
+  float far = length(q), first = floor((log(min(far, length(q - vec2(.10, -.07))) + .02) + 3.8) / GROW - fr - .8), see = 1., shade = 1., v = 0., hot = 0.;
+  for (int i = 0; i < 7; i++) {        // from the top down, until nothing shows through
+    float n = max(first, 0.) + float(i) + fr, R = -3.8 + GROW * n, size = exp(R);
+    vec2 o = q - (vec2(.10, -.07) + .05 * vec2(M.x, -M.y)) * exp(-size * 1.6);      // the middle stands closer to you than the edge
+    float r = length(o) + 1e-4, lr = log(r), th = atan(o.y, o.x) - n * .80 + LEAN * lr, near = floor(th / THREE + .5);
+    float age = ss(0., 1.5, n);
+    for (int k = -1; k < 2; k++) {     // every fold lies over the one after it
+      float id = mod(near + float(k), 3.), a = th - (near + float(k)) * THREE, b = a + .10, wob = .05 * sin(3. * a + id * 2.1 + go(.6));
+      float t = R + wob - .20 * b * b - .085 * b * b * b * b - lr, sl = .40 * b + .34 * b * b * b, d = t * r / length(vec2(1. + LEAN * sl, sl)), w = max(px * 1.3, .0012);
+      float on = ss(-w, w, d);
+      if (on > 0.) {
+        float D = max(d, 0.) / size, face = dot(normalize(o), normalize(vec2(-.55, -.83))), lean = .5 + .5 * face;
+        float roll = exp(-D * 5.5), fold = .5 + .5 * sin(a * 5. + 2.2 * N(1, vec2(a, lr * 1.2 + id)) - go(.6));
+        float lit = .13 + .30 * lean + .34 * roll * (.35 + .65 * lean) + .10 * fold * (1. - roll) * lean - .09 * a;
+        float sheen = gs(D - .16 - .05 * sin(a * 2. + go(.6)), .075) * pow(.5 + .5 * cos(a - .4 + .7 * sin(go(.31) + id)), 3.) * lean;
+        float rim = gs(d - .004, .0035 + px) * (.02 + 1.1 * lean * lean * pow(.5 + .5 * cos(a * 1.1 + .5), 3.));
+        v += see * on * shade * (lit + .34 * sheen) * age; hot += see * on * shade * rim * age;
+        see *= 1. - on;
+      }
+      shade *= 1. - .62 * exp(-max(-d, 0.) / size * 6.) * (1. - on);
+    }
+    if (see < .004) break;
+  }
+  float room = .20 + .95 * exp(-dot(q - vec2(-.25, -.2), q - vec2(-.25, -.2)) * .55);
+  float lum = v * room * 1.25; vec3 col = pal(lum < .55 ? lum : .55 + .40 * (1. - exp(-(lum - .55) / .40))) + vec3(1., .34, .56) * hot * room;
+  col += pal(.62) * .30 * exp(-far * 9.);
+  return col / pow(1. + pow(col, vec3(3.)), vec3(1. / 3.)) * 1.08;
+}` },
+{ id: "chiffon", name: "Chiffon", text: "Sheer pink hems, falling one over another", accent: "#ff8fb4", grain: .022, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#1c0311"],[.14,"#4f0a2d"],[.30,"#a01e54"],[.46,"#e4497f"],[.62,"#fc7ea6"],[.78,"#ffa9c4"],[.90,"#ffcfdd"],[1,"#fff0f3"]], glsl: `
+const float GAP = .27;
+float hem(float n, float x) {          // where the edge of sheet n hangs. n grows as the sheet falls, and its ruffles change with it
+  float k = 1.05 * x + n * .72 + go(.31), m = sin(k);
+  return GAP * n + .25 * m + .115 * sin(2.3 * x - n * 1.25 + 1.7 * m - go(.31)) + .040 * sin(5.2 * x + n * 1.9 + 2.4 * m + go(.6)) * (.5 + .5 * sin(.8 * x - n * .9));
+}
+vec3 scene(vec2 p) {
+  vec2 q = ax(p, 24.); q.x += .10 * N(0, q * .7); float fall = run(.085, 1.), fr = fall - floor(fall), top = ceil((q.y + .42) / GAP - fr), see = 1., shade = 1., v = 0., hot = 0.;
+  for (int i = 0; i < 9; i++) {        // from the front sheet back
+    float n = top - float(i) + fr, h = hem(n, q.x), sl = (hem(n, q.x + .01) - h) / .01, d = (q.y - h) / sqrt(1. + sl * sl), w = max(px * 1.3, .0012), on = ss(-w, w, d);
+    if (on > 0.) {
+      float D = max(d, 0.), face = .5 - .5 * sl / sqrt(1. + sl * sl), along = q.x * 1.1 + n * 1.7;
+      float fold = D + .045 * sin(along * 1.6 + go(.31)) * ss(0., .15, D), light = .35 + .65 * pow(.5 + .5 * sin(along - go(.6) + 1.2 * sl), 2.);
+      float sheen = gs(fold - .115, .040) + .75 * gs(fold - .30, .060) + .5 * gs(fold - .50, .08), crease = gs(fold - .052, .024) + .8 * gs(fold - .205, .050) + .7 * gs(fold - .40, .06);
+      float lit = .36 + .22 * face + .09 * sin(n * 2.3) + .60 * sheen * light * (.4 + .6 * face) - .17 * crease + .24 * exp(-D * 30.) - .10 * ss(.1, .5, D);
+      v += see * on * shade * lit; hot += see * on * shade * gs(d - .005, .0045 + px) * (.15 + .85 * face * face);
+      see *= 1. - on;
+    }
+    shade *= 1. - .60 * exp(-max(-d, 0.) * 9.5) * (1. - on);
+    if (see < .004) break;
+  }
+  float room = .50 + .62 * exp(-dot(p - vec2(.35, -.25), p - vec2(.35, -.25)) * .42);
+  vec3 col = pal(1.04 * (1. - exp(-v * room * 1.95))) + vec3(1., .55, .68) * hot * room * .55;
+  return col / pow(1. + pow(col, vec3(4.)), vec3(.25)) * 1.04;
+}` },
+{ id: "plume", name: "Plume", text: "Fine pink strands, swept up in one breath", accent: "#ff6f9f", grain: .02, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#1a0312"],[.14,"#4a0a2c"],[.30,"#981c50"],[.46,"#dc3d78"],[.62,"#fb719f"],[.78,"#ffa3bf"],[.90,"#ffd0dc"],[1,"#fff3f4"]], glsl: `
+float rnd(float n) { return fract(sin(n * 91.17 + 3.1) * 4375.5453); }
+vec3 scene(vec2 p) {                   // strands lie along circles round a point high above, and end in loose tips on the right
+  vec2 q = p - vec2(min(asp * .18, .32) - 1.0 * max(1. - asp, 0.), -1.25); float r0 = length(q), th = atan(q.x, q.y), see = 1., shade = 1., v = 0.;      // th: 0 straight down, growing to the right
+  float bg = .50 + .30 * exp(-dot(p - vec2(-.3, -.6), p - vec2(-.3, -.6)) * .8) - .10 * p.y;
+  for (int i = 0; i < 7; i++) {        // from the front sweep back
+    float k = 6. - float(i), R = .62 + .235 * k + .07 * sin(k * 2.4), r = r0 + .075 * sin(th * 2.3 + k * 1.3 + go(.31)) + .10 * th * sin(k * 1.9) + .03 * sin(th * 5. - k + go(.6)), d = r - R;
+    if (d < -.5) continue;
+    float cell = d * 46. + .8 * N(1, vec2(d * 3., th * .5 + k)), id = floor(cell), f = cell - id - .5, hold = 1. - 4. * f * f, a = rnd(id + k * 31.), b = rnd(id * 1.7 + k * 17. + 5.);
+    float end = .62 + .16 * sin(k * 2.1 + 1.) + .42 * a * a + .05 * sin(go(.6) + a * 6. + k) - 1.1 * f * f - .25 * d, w = max(px * 1.4, .002);
+    float on = ss(-w, w, d) * ss(-.03, .03, end - th);
+    if (on > 0.) {
+      float run1 = .5 + .5 * sin(th * 2.6 + k * 1.7 + d * 3. - go(.62)), round1 = 1. - 2.6 * f * f, band = pow(run1, 3.);
+      float lit = .30 + .20 * a * hold + .12 * round1 + .34 * band * (.60 + .40 * b * hold) + .20 * exp(-d * 24.) + .14 * ss(.5, 0., end - th) - .10 * ss(.0, .8, d);
+      v += see * on * shade * lit; see *= 1. - on;
+    }
+    shade *= 1. - .52 * exp(-max(-d, 0.) * 9.) * (1. - on) * ss(.40, -.35, th - .62 - .16 * sin(k * 2.1 + 1.));
+    if (see < .004) break;
+  }
+  v += see * bg * mix(1., shade, .55);
+  vec3 col = pal(clamp(v * 1.08, 0., 1.));
+  return col;
+}` },
 ];
