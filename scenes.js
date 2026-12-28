@@ -127,11 +127,11 @@ vec3 plate(float dep, float x, float hot, float tip, float side, float wave, flo
   return f + (ICE * 1.25 * hot + SKY * .30 * tip * wave + BLUE * .10) * tip * side * (gs(dep - .004, .0030 + px) + .30 * exp(-dep * 85.));
 }
 vec3 mach(vec2 q) {                    // q.y runs forward, along the flight
-  float x = sqrt(q.x * q.x + .0009) - .012, s = sign(q.x), y = q.y, side = mix(.42, 1., ss(-.02, .02, q.x)), glow = flicker(), sw = SWEEP, tail = .66 - DEPTH, many = FLAMES;
+  float x = sqrt(q.x * q.x + .0009) - .012, s = sign(q.x), y = q.y, side = mix(.42, 1., ss(-.02, .02, q.x)), glow = flicker(), sw = SWEEP, tail = .66 - DEPTH, many = FLAMES, under = 1. - ss(-px, px, (y - .66 + sw * x) / sqrt(1. + sw * sw));      // nothing shows ahead of the first blade
   float mv = run(.32, 1.), st = floor(mv), fr = mv - st, a = 1e9; vec3 col = INK + NAVY * .35 * exp(-length(q) * 1.4);
-  for (int i = 0; i < 13; i++) {       // blades sliding out from under the first one, every next one on top
-    float h = float(i) + fr - 1., id = mod(float(i) - st, KINDS) + OWN, y0 = tail + .16 - GAP * h - .010 * h * h, w = sw - .10 + .36 * rn(id * 1.7 + 2.) + .05 * h, span = (1.05 + .9 * rn(id + 20. + s)) * (1. - .015 * h), d = (y - y0 + w * x) / sqrt(1. + w * w);
-    float on = 1. - ss(-px, px, d); if (on <= 0.) continue;
+  for (int i = 0; i < 13; i++) {       // blades sliding out from under the first one, every next one on top. Each leaves it lying parallel and then opens
+    float h = float(i) + fr - 1., id = mod(float(i) - st, KINDS) + OWN, y0 = tail + .16 - GAP * h - .010 * h * h, w = sw + (.36 * rn(id * 1.7 + 2.) - .10 + .05 * h) * ss(0., 1.7, h - .16 / GAP), span = (1.05 + .9 * rn(id + 20. + s)) * (1. - .015 * h), d = (y - y0 + w * x) / sqrt(1. + w * w);
+    float on = (1. - ss(-px, px, d)) * under; if (on <= 0.) continue;
     float hot = exp(-x * 3. - abs(y0 + .25) * .8) * glow, tip = 1. - ss(span * .25, span, x), wave = .62 + .75 * pow(.5 + .5 * sin(x * 3.2 - go(2.4) + id * 1.1), 4.);
     col = mix(col, plate(max(-d, 0.), x, hot, tip, side, wave, .5 + .5 * N(0, vec2(x * .8 + id, d * 2.))), on);
   }
@@ -151,56 +151,64 @@ vec3 mach(vec2 q) {                    // q.y runs forward, along the flight
 const CORE = JET + `
 #ifdef MADE
 #define RINGS floor(mix(3., 8.99, FINE))
-#define TURN vec2(mix(.34, .66, R[3].x), -mix(.16, .52, R[3].y))
+#define TURN vec2(mix(.28, .54, R[3].x), -mix(.16, .52, R[3].y))
 #define PLATES floor(mix(20., 44., R[3].z))
-#define MOST 8
+#define MOST 12
 #else
 #define RINGS 6.
-#define TURN vec2(.50, -.40)
+#define TURN vec2(.40, -.36)
 #define PLATES 34.
-#define MOST 6
+#define MOST 10
 #endif
 #if defined(MADE) && !defined(GLOW) && !defined(DOTS)
 #define STEPS 8                        // these finishes look at every point several times
 #else
-#define STEPS 18
+#define STEPS 14
 #endif
 const vec3 KEY = vec3(-.62, .62, .48), LIP = vec3(.03, .24, 1.), JETS = vec3(.018, .20, 1.); const float END = -2.64;
 float hit(vec3 o, vec3 d, float z0, float r0, float z1, float r1, float way) {      // where a ray meets a ring that runs from z0 back to z1
   float s = (r0 - r1) / (z0 - z1), q = r0 + s * (o.z - z0), A = dot(d.xy, d.xy) - s * s * d.z * d.z, B = dot(o.xy, d.xy) - s * d.z * q, D = B * B - A * (dot(o.xy, o.xy) - q * q); if (D < 0.) return 1e9;
   float t = (way * sqrt(D) - B) / A, z = o.z + t * d.z; return t > 0. && z <= z0 && z >= z1 ? t : 1e9;
 }
-float rad(float i) { return .965 * pow(.419, i / RINGS); }
-float back(float i) { i /= RINGS; return -1.56 * i - 1.08 * i * i; }
+float rad(float i) { return .965 * pow(.419, min(i / RINGS, 1.)) * pow(.70, max(i - RINGS, 0.)); }      // past the last big ring, four small flat ones close it down to the hottest point
+float back(float i) { float j = max(i - RINGS, 0.); i = min(i / RINGS, 1.); return -1.56 * i - 1.08 * i * i - .03 * j; }
 vec3 fire(vec2 v) {                    // the far end, seen through the rings
   float q = length(v), a = atan(v.y, v.x); vec2 u = v / max(q, 1e-3);
   float net = exp(-8. * abs(N(0, v * 1.7 + .35 * vec2(N(1, v * 1.1), N(1, v.yx * 1.3 + 3.))))) + .6 * exp(-9. * abs(Nd(1, v * 1.25 + 5., vec2(.5, .3)))), th = pow(.5 + .5 * sin(a * 15. + 2.2 * Nd(1, u * 1.2, vec2(.8, .6)) + q * 2. - go(3.)), 5.) * ss(.12, .5, q);
   return BLUE * .75 + SKY * (.35 + .75 * net) + ICE * (.8 * net * th + .55 * th) * ss(1.1, .3, q) + (ICE + .7) * 1.5 * exp(-q * q * 5.5);
 }
 vec3 core(vec2 c) {                    // c.x, c.y on the screen, 0 in the middle of the mouth
-  float ya = TURN.x + .10 * M.x + .035 * sin(go(.33)), pt = TURN.y - .08 * M.y + .025 * sin(go(.47) + 1.), cy = cos(ya), sy = sin(ya), cp = cos(pt), sp = sin(pt), glow = flicker(), best = 1e9, many = RINGS, lead = 1. - .63 * (1. - pow(.419, 1. / many)); int which = -1;
+  float ya = TURN.x + .10 * M.x + .035 * sin(go(.33)), pt = TURN.y - .08 * M.y + .025 * sin(go(.47) + 1.), cy = cos(ya), sy = sin(ya), cp = cos(pt), sp = sin(pt), glow = flicker(), best = 1e9, many = RINGS, total = many + 4., seen = total, lead = 1. - .63 * (1. - pow(.419, 1. / many)); int which = -1;
   mat3 view = mat3(cy, 0., -sy, 0., 1., 0., sy, 0., cy) * mat3(1., 0., 0., 0., cp, sp, 0., -sp, cp); vec3 o = view * vec3(0., 0., 3.6), d = view * normalize(vec3(c, -2.55));
-  for (int i = 0; i < MOST; i++) { float h = float(i), t = hit(o, d, back(h), rad(h), back(h + 1.), rad(h) * lead, 1.); if (h < many && t < best) { best = t; which = i; } }      // the inside of each ring
-  float ts = hit(o, d, 0., 1.03, -2.4, 1.42, -1.); if (ts < best) { best = ts; which = 10; }
+  if (length(o.xy + d.xy * (END - o.z) / d.z) > .42) seen = many;      // the small rings only matter to a ray that gets that far
+  float r0 = .965, z0 = 0., shrink = pow(.419, 1. / many);
+  for (int i = 0; i < MOST; i++) {
+    float h = float(i); if (h >= seen) break; float z1 = back(h + 1.), t = hit(o, d, z0, r0, z1, r0 * (h < many ? lead : .84), 1.); if (t < best) { best = t; which = i; }
+    r0 *= h < many ? shrink : .70; z0 = z1;
+  }      // the inside of each ring
+  float ts = hit(o, d, 0., 1.03, -2.4, 1.42, -1.); if (ts < best) { best = ts; which = 50; }
+  r0 = .965; float hi = 1.03;
   for (int i = 0; i <= MOST; i++) {    // the steps between them, and the fire at the end
-    float h = float(i), t = (back(h) - o.z) / d.z, r = length(o.xy + t * d.xy), lo = h < many ? rad(h) : 0., hi = i == 0 ? 1.03 : rad(h - 1.) * lead; if (h <= many && t > 0. && t < best && r <= hi + .002 && r >= lo) { best = t; which = h < many ? 20 + i : 30; }
+    float h = float(i); if (h > seen) break; float t = (back(h) - o.z) / d.z, r = length(o.xy + t * d.xy), lo = h < total ? r0 : 0.; if (t > 0. && t < best && r <= hi + .003 && r >= lo - .003) { best = t; which = h < total ? 20 + i : 40; }
+    hi = r0 * (h < many ? lead : .84); r0 *= h < many ? shrink : .70;
   }
   vec3 col = INK + NAVY * .16 * exp(-length(c + vec2(1.2, .55))), x = o + d * best; float r = length(x.xy), a = atan(x.y, x.x); vec2 u = x.xy / max(r, 1e-4); vec3 tg = vec3(-u.y, u.x, 0.);
-  if (which >= 0 && which < 10) {      // overlapping plates, lit by the fire behind them
-    float h = float(which), k = h / (many - 1.), g = a / TAU * (PLATES - 2. * h) + .37 * h, id = floor(g), f = g - id, z = (back(h) - x.z) / (back(h) - back(h + 1.));
-    vec3 n = normalize(vec3(-u, .10) + tg * (f - .5) * .42 + vec3(0., 0., .035 * sin(x.z * 40.) * ss(0., .5, k))), L = vec3(0., 0., END + .25) - x; float l = length(L), fall = 1. / (1. + l * l * 2.6); L /= l;
+  if (which >= 0 && which < 20) {      // overlapping plates, lit by the fire behind them
+    float h = float(which), k = min(h / (many - 1.), 1.), small = step(many, h), g = a / TAU * (PLATES - 2. * h) + .37 * h, id = floor(g), f = g - id, z = (back(h) - x.z) / (back(h) - back(h + 1.));
+    vec3 n = normalize(vec3(-u, .10) + tg * (f - .5) * .42 + vec3(0., 0., .035 * sin(x.z * 40.) * ss(0., .5, k))), L = vec3(0., 0., END + .25) - x; float l = length(L), fall = (1. - .62 * small) / (1. + l * l * 2.6); L /= l;
     col = INK + (BLUE * 1.7 * max(dot(n, L), 0.) + BLUE * .30) * fall * (.88 + .12 * rn(id + 17. * k)) + mix(SKY, ICE, k) * pow(max(dot(reflect(d, n), L), 0.), 5.) * .75 * fall + SKY * pow(k, 3.) * fall * 1.1;
     col *= (.62 + .38 * ss(-.02, .20, f) * ss(1.02, .86, f)) * (.60 + .40 * ss(0., .55, z) + .25 * z) * glow;
-    col += mix(LIP, ICE, .7 * k) * (.16 + .55 * k) * (.55 * gs(z, .07 + .05 * k) + .45 * exp(-z * 5.)) * (.45 + .55 * max(dot(vec3(u, 0.), KEY), 0.) + .4 * k);
-  } else if (which >= 20 && which < 30) {                    // a step faces away from the fire
-    float h = float(which - 20), k = h / (many - 1.), lo = rad(h), hi = which == 20 ? 1.03 : rad(h - 1.) * lead, w = (r - lo) / (hi - lo); col = INK + BLUE * (.02 + .22 * k) + mix(LIP, ICE, .6 * k) * (.10 + .50 * k) * exp(-w * 2.6) * glow * (which == 20 ? .35 : 1.);
+    col += mix(LIP, ICE, .7 * k) * (.16 + .55 * k) * (.55 * gs(z, .07 + .05 * k) + .45 * exp(-z * 5.)) * (.45 + .55 * max(dot(vec3(u, 0.), KEY), 0.) + .4 * k) * (1. - .35 * small);
+  } else if (which >= 20 && which < 40) {                    // a step faces away from the fire
+    float h = float(which - 20), k = min(h / (many - 1.), 1.), lo = rad(h), hi = which == 20 ? 1.03 : rad(h - 1.) * (h <= many ? lead : .84), w = (r - lo) / (hi - lo); col = INK + BLUE * (.02 + .22 * k) + mix(LIP, ICE, .6 * k) * (.10 + .50 * k) * exp(-w * 2.6) * glow * (which == 20 ? .35 : 1.);
     if (which == 20) col += (SKY * .22 + NAVY * 2.) * pow(max(dot(vec3(u, 0.), KEY), 0.), 2.) * gs(w - .6, .35);
-  } else if (which == 30) col = fire(x.xy / rad(many)) * glow;
-  else if (which == 10) {              // the outside, dark satin
+  } else if (which == 40) col = fire(x.xy / rad(total)) * glow;
+  else if (which == 50) {              // the outside, dark satin
     float g = a / TAU * 30., id = floor(g), f = g - id; vec3 n = normalize(vec3(u, .16) + tg * (f - .5) * .55); float df = max(dot(n, KEY), 0.);
     col = INK + (NAVY * .85 * df * (.6 + .4 * rn(id)) + vec3(.08, .136, .256) * pow(max(dot(reflect(d, n), KEY), 0.), 9.)) * (.25 + .75 * ss(0., .05, f) * ss(1., .96, f)) * exp(x.z * .55);
     col += SKY * .16 * pow(1. - max(dot(-d, normalize(vec3(u, .16))), 0.), 4.) * exp(x.z * 1.2) + SKY * .25 * gs(x.z, .014) * (.25 + .75 * df);
   }
+  if (x.z < END + .02 && which != 50) col += (SKY * .8 + ICE * .7) * exp(-r * r * 60.) * glow;      // light spilling from the hottest point
   float A = dot(d.xy, d.xy), B = dot(o.xy, d.xy), D = B * B - A * (dot(o.xy, o.xy) - .8464);      // the jet: a volume of light that leaves the engine and passes us
   if (D > 0.) {
     float sq = sqrt(D), t0 = max((-B - sq) / A, .05), t1 = min(min((sq - B) / A, best), 9.); vec3 sum = vec3(0.);
@@ -613,5 +621,5 @@ vec3 scene(vec2 p) {
 { id: "mach", name: "Mach", solid: true, text: "Twin flames over black blades", accent: "#4f7dff", grain: .022, noise: [2.2, 4.5], stops: BURN, smooth: .02, at: [0, 0], glsl: MACH + `
 vec3 scene(vec2 p) { return 1. - exp(-mach(ax((vec2(p.x, -p.y) - vec2(asp * .34, .30)) / min(1., asp * .95), -48. + 3. * M.x)) * 1.6); }` },
 { id: "core", name: "Core", solid: true, text: "Looking into the engine while it burns", accent: "#3a8dff", grain: .022, noise: [2.2, 4.5], stops: BURN, smooth: .02, at: [0, 0], glsl: CORE + `
-vec3 scene(vec2 p) { return 1. - exp(-core((vec2(p.x, -p.y) - vec2(min(asp * .34, .62), .10)) / min(1., asp * .85) / 1.8) * 1.6); }` },
+vec3 scene(vec2 p) { return 1. - exp(-core((vec2(p.x, -p.y) - vec2(min(asp * .34, .62) - .28 * max(1. - asp, 0.), .10)) / min(1., asp * .85) / 1.8) * 1.6); }` },
 ];
