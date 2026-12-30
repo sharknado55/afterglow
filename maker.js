@@ -14,9 +14,8 @@ float sweep(vec2 p) {
 }
 `;
 
-const LIGHT = `
-float lit(vec3 c) {                     // a coloured picture as one brightness, for the palette. Finishes that light a surface get it as a low relief, dark where nothing shines
-  float v = pow(dot(c, vec3(.25, .33, .42)), .64);
+const RELIEF = `
+float relief(float v) {                 // finishes that light a surface get a brightness as a low relief, dark where nothing shines
 #if defined(SATIN) || defined(CHROME) || defined(VELVET)
   shade *= .05 + .95 * ss(.03, .42, v);
 #endif
@@ -30,6 +29,8 @@ float lit(vec3 c) {                     // a coloured picture as one brightness,
   return v;
 #endif
 }
+`, LIGHT = RELIEF + `
+float lit(vec3 c) { return relief(pow(dot(c, vec3(.25, .33, .42)), .64)); }                // a coloured picture as one brightness, for the palette
 `;
 const SHAPES = [
 { id: "folds", name: "Folds", glsl: `
@@ -231,6 +232,35 @@ float form(vec2 p) {                    // Detail sets how many rings it has, th
   float s = min(1., asp * .85) * mix(1.45, 2.05, R[4].x); vec3 c = 1. - exp(-core((vec2(p.x, -p.y) - vec2(min(asp * .30, .55), .05) * (.35 + .8 * R[4].y)) / s) * 1.6);
   return lit(c);
 }` },
+{ id: "vigil", name: "Vigil", glsl: "#define MADE\n" + RELIEF + VIGIL + `
+float form(vec2 p) {                    // Detail sets how many walls there are, the seed how far they stand open and how they wind
+  return relief(1. - exp(-vigil(p - spot(R[4], vec2(.35, .12))) * 2.1));
+}` },
+{ id: "umber", name: "Umber", glsl: "#define MADE\n#define WET\n" + UMBER + `
+float form(vec2 p) {                    // Detail sets how fine the brushes are, the seed how the sweep bends and how broad its light is
+  vec2 q = p - spot(R[4], vec2(.30, .16)), g; float wet, streak, v = umber(q, g, wet, streak), s = dot(ax(g, -R[0].z), normalize(vec2(-.7 + .4 * M.x, -.7 - .4 * M.y)));
+#ifdef SOFT
+  shade *= .25 + .75 * ss(.02, .30, v); return .08 + .42 * v;
+#endif
+  shade *= streak * (1. + .40 * clamp(s, -1.5, 1.8)) * (.34 + .84 * exp(-dot(q, q) * .50)); rim += pow(max(s, 0.), 3.) * wet * (.002 + .05 * v * v); return v;
+}` },
+{ id: "tempest", name: "Tempest", glsl: "#define MADE\n" + TEMPEST + `
+float form(vec2 p) {                    // Detail sets how close the lines are cut, the seed where the middle is, how tight it is wound and which way
+  vec2 at0 = spot(R[4], vec2(min(asp * .5, .85), .40)), o = p - ax(at0, R[0].z), from = ax(vec2(at0.x < 0. ? .707 : -.707, at0.y < -.1 ? .707 : -.707) + vec2(.4, -.34) * M, R[0].z);      // lit from the side where there is most of it
+#if defined(SATIN) || defined(CHROME) || defined(VELVET)
+  shade *= .10 + .90 * min(lamp(o, from), 1.); return 1. - exp(-1.1 * cloud(o));      // these light the clouds themselves
+#endif
+  vec2 t = tempest(o, from);
+#if defined(LINES) || defined(DOTS)
+  return pow(t.x, .7);                  // and these draw it their own way
+#endif
+  return clamp(.07 * t.x + t.y * (.34 + .62 * ss(.0, .6, t.x)), 0., 1.);
+}` },
+{ id: "cinder", name: "Cinder", glsl: "#define MADE\n" + RELIEF + CINDER + `
+float form(vec2 p) {                    // Detail sets how close the edges follow each other, the seed how ragged they are and how much is still alight
+  const vec3 EYE = vec3(.50, .32, .18); vec3 paper, c = 1. - exp(-1.6 * cinder(p - spot(R[4], vec2(.8, .5)), ax(normalize(vec2(-.6 + .4 * M.x, -.8 - .3 * M.y)), R[0].z), .30 + .95 * exp(-dot(p, p) * .45), paper));
+  return relief(min(.22 * sqrt(max(dot(paper, EYE), 0.) * 45.) + .95 * pow(dot(c, EYE) + 1e-5, .62), 1.));      // the sheets keep to the dark colours and the fire has the rest
+}` },
 ];                                     // new shapes go last, because a wallpaper's code holds their number
 
 const BENDS = [
@@ -269,7 +299,13 @@ float shine(vec3 n, float k) { return pow(clamp(dot(n, normalize(SUN + vec3(0., 
 `;
 const FINISHES = [
 { id: "glow", name: "Glow", glsl: `
-vec3 scene(vec2 p) { float v = f(p); return pal(pow(v, 1.15) * sweep(p) * shade) + rim * pal(.95); }` },
+vec3 scene(vec2 p) {
+  float v = f(p);
+#ifdef WET
+  return 1. - exp(-pal(v) * sweep(p) * shade * 1.5) + rim * pal(.95);      // light falls on paint without changing which colour it is
+#endif
+  return pal(pow(v, 1.15) * sweep(p) * shade) + rim * pal(.95);
+}` },
 { id: "satin", name: "Satin", glsl: LIT + `
 vec3 scene(vec2 p) {
   float v = f(p), l = sweep(p); vec3 n = face(p, v, .75); float d = clamp(dot(n, SUN), 0., 1.);
@@ -288,7 +324,13 @@ vec3 scene(vec2 p) {
 { id: "prism", name: "Prism", glsl: `
 vec3 scene(vec2 p) {
   vec2 d = (.022 + .030 * length(p)) * normalize(p + vec2(.13, .07)); vec3 o = vec3(0.), sum = vec3(0.);
-  for (int i = 0; i < 5; i++) { float k = float(i) / 4.; vec3 w = vec3(gs(k - .05, .32), gs(k - .5, .28), gs(k - .95, .32)); o += pal(pow(f(p + d * (k - .5) * 2.), 1.1) * sweep(p) * shade) * w; sum += w; }
+  for (int i = 0; i < 5; i++) { float k = float(i) / 4.; vec3 w = vec3(gs(k - .05, .32), gs(k - .5, .28), gs(k - .95, .32)); float v = f(p + d * (k - .5) * 2.); sum += w;
+#ifdef WET
+    o += pal(v) * sweep(p) * shade * 1.2 * w;
+#else
+    o += pal(pow(v, 1.1) * sweep(p) * shade) * w;
+#endif
+  }
   return o / sum + rim * pal(.95);
 }` },
 { id: "lines", name: "Lines", glsl: `
@@ -334,16 +376,30 @@ function ramp(five) {
 }
 function palette(q, not = -999) {        // q() is a chance from 0 to 1
   const r = (a, b) => a + (b - a) * q(); let h = r(0, 360); for (let i = 0; i < 8 && (Math.abs((h - not + 540) % 360 - 180) < 50 || (h > 80 && h < 135 && q() < .8)); i++) h = r(0, 360);
-  const way = q() < .5 ? 1 : -1, kind = q();
+  const way = q() < .5 ? 1 : -1; let kind; do kind = Math.floor(q() * 12); while (palette.last?.includes(kind)); palette.last = [kind, ...palette.last || []].slice(0, 4);      // not a scheme that was just there
   const at = (d, L, C) => {               // dark yellow turns to mud, so shadows roll on to red or teal and yellow itself stays light
     let g = ((h + way * d) % 360 + 360) % 360; const y = g > 62 && g < 135;
     if (y && L < .5) g = g < 98 ? 36 : 172; else if (y && L < .74) L = Math.min(.80, L + .16); return lch(L, C, g); };
-  if (kind < .34) return [at(20, r(.07, .13), .04), at(12, r(.28, .38), .17), at(0, r(.52, .62), .24), at(-14, r(.74, .82), .15), at(-24, .96, .035)];             // one colour, burning white
-  if (kind < .64) { const d = r(55, 120); return [at(-10, r(.08, .15), .05), at(0, r(.34, .44), .18), at(d * .45, r(.56, .64), .22), at(d, r(.72, .80), .17), at(d + 15, .95, .05)]; } // neighbours, like a sunset
-  if (kind < .80) { const d = r(140, 200); return [at(0, r(.08, .14), .05), at(0, r(.40, .50), .20), at(d * .5, r(.24, .34), .10), at(d, r(.66, .74), .20), at(d + 10, .95, .05)]; }     // two opposites with dark between
-  if (kind < .92) return [at(0, .13, .05), at(70, .45, .20), at(150, .66, .20), at(225, .80, .16), at(290, .93, .08)];                                             // all round the wheel
+  if (kind < 2) return [at(20, r(.07, .13), .04), at(12, r(.28, .38), .17), at(0, r(.52, .62), .24), at(-14, r(.74, .82), .15), at(-24, .96, .035)];             // one colour, burning white
+  if (kind < 4) { const d = r(55, 120); return [at(-10, r(.08, .15), .05), at(0, r(.34, .44), .18), at(d * .45, r(.56, .64), .22), at(d, r(.72, .80), .17), at(d + 15, .95, .05)]; } // neighbours, like a sunset
+  if (kind < 5) { const d = r(140, 200); return [at(0, r(.08, .14), .05), at(0, r(.40, .50), .20), at(d * .5, r(.24, .34), .10), at(d, r(.66, .74), .20), at(d + 10, .95, .05)]; }     // two opposites with dark between
+  if (kind < 6) return [at(0, .13, .05), at(70, .45, .20), at(150, .66, .20), at(225, .80, .16), at(290, .93, .08)];                                             // all round the wheel
+  if (kind < 7) return [at(0, r(.04, .08), .015), at(0, r(.20, .28), .03), at(6, r(.42, .52), .05), at(12, r(.66, .76), .05), at(30, .95, .02)];                      // overcast: hardly any colour
+  if (kind < 8) { const d = r(150, 210); return [at(0, r(.04, .08), .02), at(0, r(.22, .30), .06), at(d, r(.46, .56), .19), at(d + 20 * way, r(.72, .80), .13), at(d + 30, .95, .04)]; }     // embers in a cold room
+  if (kind < 9) { const w = r(45, 85); return [lch(r(.04, .08), .01, w), at(0, r(.30, .38), .08), lch(r(.40, .48), .15, r(18, 32)), lch(r(.70, .78), .13, w), lch(.92, .04, 88)]; }          // an old painting: one deep colour, oxblood, ochre and bone
+  if (kind < 10) { const w = r(38, 95); return [lch(r(.05, .09), .02, w), lch(r(.28, .34), .06, w - 8), lch(r(.52, .58), .11, w), lch(r(.78, .84), .11, w + 6), lch(.97, .04, w + 10)]; }      // metal, copper to gold
+  if (kind < 11) { const d = r(90, 170); return [at(0, .06, .04), at(0, r(.26, .32), .17), at(d, r(.62, .68), .26), at(d * 1.8, r(.80, .86), .17), at(d * 1.8, .98, .02)]; }                 // neon signs at night
   return [at(0, r(.86, .92), .05), at(15, r(.76, .82), .11), at(35, r(.64, .70), .17), at(60, r(.78, .84), .12), at(80, .97, .025)];                              // pale
 }
+
+const DYES = [                          // colours that go together, picked by hand. Dark to light, like the wells
+  ["Ash", "#040405", "#15181e", "#3d4652", "#8b95a0", "#f1efe9"], ["Oil", "#050504", "#1d4a38", "#8c1a14", "#d08c33", "#ead9b4"], ["Bone", "#040404", "#2f2c25", "#7f7764", "#c2b89e", "#f3ead4"], ["Cinder", "#040303", "#3b3331", "#a83208", "#ff8434", "#ffe0ac"],
+  ["Midnight", "#010208", "#0c1a4a", "#2747c8", "#7ea2ff", "#f4f7ff"], ["Abyss", "#01030a", "#04213f", "#0a6a9c", "#45c4d8", "#e6fbff"], ["Storm", "#06080b", "#22303a", "#4f6b78", "#a9b9b8", "#f5efe2"], ["Tide", "#03080b", "#0d3a45", "#b4481c", "#f0a24a", "#fff0cf"],
+  ["Rose", "#08010a", "#4d0a38", "#d81f6c", "#ff8ab8", "#ffe6ee"], ["Blood", "#050001", "#3a0209", "#a10a1c", "#ee3b34", "#ffc9b0"], ["Signal", "#040404", "#1f1f22", "#d11a22", "#e9dccb", "#ffffff"], ["Opera", "#060208", "#4a0d2c", "#1d5f66", "#e0a07a", "#fff1dc"],
+  ["Gold", "#050301", "#33200a", "#8f5d16", "#dfa63e", "#fff0c4"], ["Copper", "#060303", "#3a1a12", "#9a4a2a", "#e39a6c", "#ffe9d6"], ["Moss", "#030503", "#16261a", "#47683a", "#a3b56a", "#f3f0d2"], ["Jade", "#010605", "#06322c", "#0d8a70", "#62dcb0", "#ecfff5"],
+  ["Aurora", "#020410", "#0d3b52", "#12b08a", "#8d7bff", "#f3e9ff"], ["Violet", "#050210", "#28106a", "#6f35e8", "#b79bff", "#f7f2ff"], ["Dusk", "#070414", "#3a1650", "#b3336f", "#ff8f5a", "#ffe7b8"], ["Neon", "#05020c", "#2b0a6e", "#ff2fa0", "#2fe0ff", "#f4ffff"],
+  ["Acid", "#030402", "#1d2b05", "#6f9a0a", "#cdf23a", "#fbffe0"], ["Mono", "#000000", "#1c1c1c", "#5a5a5a", "#b5b5b5", "#ffffff"], ["Frost", "#dfeaf2", "#b7cfe2", "#7fa3c7", "#c9b8e6", "#ffffff"], ["Sand", "#f3e6d2", "#e6c8a0", "#c98b62", "#edc9a8", "#fffaf0"], ["Blossom", "#ffe6ec", "#ffc2d1", "#f07f9f", "#ffb3a0", "#fffaf7"],
+].map(([name, ...colours]) => ({ name, colours }));
 
 // ---------- names ----------
 const WORDS = [["Ember","Cinder","Poppy","Garnet","Flare","Coral","Rust","Blush","Scarlet"],["Amber","Saffron","Dune","Honey","Solar","Copper","Marigold","Glint","Sienna"],["Moss","Fern","Lime","Meadow","Verde","Sprout","Clover","Olive","Canopy"],["Jade","Lagoon","Mint","Reef","Kelp","Fjord","Spruce","Tidal","Glacier"],["Abyss","Cobalt","Azure","Drift","Sonar","Marina","Glaze","Zephyr","Deep"],["Dusk","Iris","Nebula","Violet","Indigo","Orbit","Twilight","Quasar","Lilac"],["Orchid","Peony","Magenta","Neon","Fuchsia","Velour","Bloom","Rosé","Plum"]];
@@ -358,17 +414,25 @@ const PLAIN = {                          // picked by hand, these start out like
   field: [{ bend: "flow", finish: "glow", bendy: 10, fine: 48, angle: -22, deep: 0 }, ["#010208", "#0c2360", "#2a66d8", "#8ab8ff", "#fbfdff"]],
   mach: [{ bend: "flow", finish: "glow", bendy: 0, fine: 66, angle: 48, deep: 0 }, ["#010103", "#141a6a", "#2b50f0", "#86b4ff", "#f8fbff"]],
   core: [{ bend: "flow", finish: "glow", bendy: 0, fine: 55, angle: 0, deep: 0 }, ["#01030a", "#0b2c74", "#1f74e6", "#74c4ff", "#f6fcff"]],
+  vigil: [{ bend: "flow", finish: "glow", bendy: 0, fine: 48, angle: -13, deep: 0 }, ["#020204", "#12161d", "#38414e", "#84909c", "#f1efe9"]],
+  umber: [{ bend: "flow", finish: "glow", bendy: 0, fine: 56, angle: -27, deep: 0 }, ["#050504", "#1d4a38", "#8c1a14", "#d08c33", "#ead9b4"]],
+  tempest: [{ bend: "flow", finish: "glow", bendy: 0, fine: 46, angle: 0, deep: 0 }, ["#040404", "#2f2c25", "#7f7764", "#c2b89e", "#f3ead4"]],
+  cinder: [{ bend: "flow", finish: "glow", bendy: 0, fine: 58, angle: 0, deep: 0 }, ["#040303", "#3b3331", "#a83208", "#ff8434", "#ffe0ac"]],
 };
 const basic = (shape, on) => PLAIN[shape] ? { ...PLAIN[shape][0], ...on === shape && { colours: PLAIN[shape][1] } } : {};
 function roll() {
   const q = Math.random, pick = l => l[Math.floor(q() * l.length)], r = (a, b) => Math.round(a + (b - a) * q());
   let shape; do shape = pick(SHAPES).id; while (lately.includes(shape)); lately = [shape, ...lately].slice(0, 5);
-  const finish = q() < .8 ? pick(["glow", "satin", "satin", "chrome", "velvet", "prism"]) : pick(["lines", "dots"]), colours = palette(q, roll.hue); roll.hue = hueOf(colours[2]);
+  const finish = q() < .8 ? pick(["glow", "satin", "satin", "chrome", "velvet", "prism"]) : pick(["lines", "dots"]), colours = q() < .3 ? [...pick(DYES).colours] : palette(q, roll.hue); roll.hue = hueOf(colours[2]);
   if (shape === "threads") return { ...{ shape, bend: pick(["flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism"]) }, ...rest(colours) };
   if (shape === "silk") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs", "tunnel", "reeds"]), finish: pick(["glow", "glow", "satin", "chrome", "velvet", "prism"]) }, ...rest(colours) };
   if (shape === "field") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "glow", "satin", "satin", "velvet", "prism", "lines", "dots"]) }, ...rest(colours) };
   if (shape === "mach") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "wave", "tunnel"]), finish: pick(["glow", "glow", "glow", "satin", "chrome", "velvet", "prism", "lines"]), ...rest(dark(colours)), bendy: r(0, 45), fine: r(20, 90), deep: r(0, 25) };
   if (shape === "core") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "satin", "prism", "velvet", "dots"]), ...rest(dark(colours)), bendy: r(0, 40), fine: r(20, 90), deep: r(0, 25) };
+  if (shape === "vigil") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "wave", "orbs", "reeds"]), finish: pick(["glow", "glow", "glow", "satin", "velvet", "prism"]), ...rest(dark(colours)), bendy: r(0, 50), fine: r(15, 95), deep: r(0, 30) };
+  if (shape === "umber") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "swirl", "wave", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "prism"]), ...rest(dark(colours)), bendy: r(0, 60), fine: r(15, 90), deep: r(0, 30) };
+  if (shape === "tempest") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "prism", "satin", "velvet", "dots"]), ...rest(dark(colours)), bendy: r(0, 45), fine: r(15, 90), deep: r(0, 25) };
+  if (shape === "cinder") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "prism", "satin", "velvet"]), ...rest(dark(colours)), bendy: r(0, 55), fine: r(15, 90), deep: r(0, 25) };
   if (shape === "eclipse") {               // needs a dark sky, and its light inside the picture
     let c = colours; while (lab(c[0])[0] > .4) c = palette(q, roll.hue); roll.hue = hueOf(c[2]);
     return { shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism", "velvet", "lines", "lines", "dots"]), ...rest(dark(colours)), bendy: r(5, 40), fine: r(25, 80), deep: r(0, 30) };

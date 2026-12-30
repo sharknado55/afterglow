@@ -231,6 +231,198 @@ vec3 core(vec2 c) {                    // c.x, c.y on the screen, 0 in the middl
 }
 `;
 
+// ---------- four moody ones. The maker uses them too: with MADE they take their numbers from a recipe ----------
+const VIGIL = `
+#ifdef MADE
+#define WALLS floor(mix(3., 9.99, FINE))
+#define WIDE mix(.70, 1.45, R[3].x)
+#define SWAY mix(.55, 1.55, R[3].y)
+#define OWN (R[3].z * TAU)
+#define K1 1.3
+#if defined(SATIN) || defined(CHROME) || defined(VELVET)
+#define SOFT                           // these feel their way over the surface in small steps, and would trip over a sharp edge
+#endif
+#else
+#define WALLS 6.
+#define WIDE 1.
+#define SWAY 1.
+#define OWN 0.
+#define K1 1.
+#endif
+float vigil(vec2 q) {                  // dark walls, one in front of another, each with a gap in it. The light is behind the last one
+#ifdef SOFT
+  float w = .018;
+#else
+  float w = max(px * 1.4, .0015);
+#endif
+  float see = 1., dim = 1., v = 0., breath = .80 + .20 * sin(go(.31));
+  for (int i = int(WALLS) - 1; i >= 0; i--) {              // from the nearest back
+    float k = float(i), n = k * 6. / WALLS, y = q.y - .05 * k * sin(k * 1.9), late = go(.31) - k * .55, a = y * 1.5 + n * .26 + OWN + .25 * sin(late), b = y * 3.1 - k * .9 - go(.31) + OWN * 2.;
+    float mid = SWAY * (.20 * sin(a) + .05 * sin(b)) + (.035 * n) * sin(k * 2.2 + OWN) + .022 * n * M.x, sl = SWAY * (.30 * cos(a) + .155 * cos(b));
+    float gap = WIDE * (.075 + .105 * n + .022 * n * n) * (1. + .16 * sin(late)) * (.35 + .65 * exp(-y * y * (.9 - .09 * n)));
+    float x = q.x - mid, side = x < 0. ? -1. : 1., d = (abs(x) - gap) / sqrt(1. + sl * sl), on = ss(-w, w, d);
+    if (on > 0.) {
+      float D = max(d, 0.), near = exp(-y * y * .75), deep = exp(-n * .27), turn1 = side < 0. ? 1. : .55, uneven = 1. + .16 * N(1, (vec2(D * 5., y * .9) + k * 2.) * K1);
+      float lit = deep * near * turn1 * (.42 * exp(-D * 3.0) + .40 * exp(-D * 15.)) * uneven + .060 * exp(-D * 1.1) * near + deep * near * turn1 * .55 * gs(D - .003, .004 + px);
+      v += see * on * dim * lit * breath; see *= 1. - on;
+    }
+    dim *= 1. - .30 * exp(-max(-d, 0.) * 8.) * (1. - on);
+    if (see < .004) break;
+  }
+  vec2 f = vec2(q.x * 2.2 - .5 * q.y, q.y * .9); f += .30 * vec2(N(0, f), N(0, f.yx + 3.));      // fog drifting across the light
+  float haze = ss(-.75, .85, N(1, f * 1.3 * K1) + .45 * N(0, f * 3.1 + 2.)), core = exp(-pow(q.y + .10, 2.) * 2.6);
+  v += see * dim * (.13 + 1.10 * core * (.46 + .54 * haze)) * breath;
+  return v + .085 * exp(-dot(q * vec2(1.5, .75), q * vec2(1.5, .75)) * 1.6) * breath * (.7 + .5 * haze);      // it hangs in the air in front as well
+}
+`;
+const UMBER = `
+#ifdef MADE
+#define BRUSH mix(.42, .15, FINE)
+#define TALL mix(.55, 1.45, R[3].x)
+#define LONG mix(.75, 1.45, R[3].y)
+#define OWN (R[3].z * TAU)
+#define BAND mix(.75, 1.6, R[3].w)
+#define COAT float
+#if defined(SATIN) || defined(CHROME) || defined(VELVET)
+#define SOFT                           // these feel their way over the surface in small steps, and would trip over a sharp edge
+#endif
+#else
+#define BRUSH .27
+#define TALL 1.
+#define LONG 1.
+#define OWN 0.
+#define BAND 1.
+#define COAT vec3
+#endif
+vec4 rnd4(vec2 c) { vec4 h = fract(vec4(c.xyxy) * vec4(.1031, .1030, .0973, .1099)); h += dot(h, h.wzxy + 33.33); return fract((h.xxyz + h.yzzw) * h.zywx); }
+COAT paint(vec2 c, vec4 h) {           // the colour a brush picks up. c.x runs along the sweep and c.y across it
+  float n = .55 * sin(1.1 * c.x + 1.9 * c.y + go(.31) + OWN) + .45 * sin(2.3 * c.x - 1.4 * c.y + 2.), m = .55 * sin(1.7 * c.x + 3.7 * c.y - go(.31) + 1.) + .45 * sin(2.9 * c.x - 5.3 * c.y + 4. + OWN), k = h.x - .5, t = c.y + .07 * n + (h.y - .5) * .13;
+  float along = exp(-pow(c.x + .05 + .15 * sin(go(.31)), 2.) * .62), light = gs(t + .02, (.155 + .05 * m) * BAND) * along * (1. + .25 * n) + k * .20, low = ss(-.2, 1., m + k), under = gs(t - .37 * BAND - .08 * m, .15) * ss(-.7, .8, n + k), over = gs(t + .60 * BAND, .18) * ss(-.2, .9, m + k), seam = gs(t - .185 * BAND, .050 + .02 * n) * along * ss(-.8, .2, m - k) * .95;
+#ifdef MADE
+  float v = mix(mix(mix(.03, .12, low), .28, under), .19, over); v = mix(mix(mix(v, .60, ss(.10, .36, light)), .76, ss(.34, .66, light)), .98, ss(.76, 1.06, light + .10 * gs(t + .06, .06)));
+  return mix(v, .50, step(.4, seam));
+#else
+  vec3 col = mix(vec3(.0018, .0019, .0016), vec3(.0036, .0098, .0066), low); col = mix(col, vec3(.0095, .044, .027), under); col = mix(col, vec3(.0050, .020, .0125), over);
+  col = mix(col, vec3(.085, .030, .008), ss(.10, .36, light)); col = mix(col, vec3(.400, .165, .030), ss(.34, .66, light)); col = mix(col, vec3(.740, .560, .330), ss(.76, 1.06, light + .10 * gs(t + .06, .06)));
+  return mix(col, vec3(.150, .007, .006), seam);
+#endif
+}
+COAT umber(vec2 q, out vec2 g, out float wet, out float streak) {      // the paint, which way it leans, how wet it is and how light the hairs of the brush left it
+  float a = 1.55 * LONG * q.x + go(.31) + OWN, b = 3.2 * LONG * q.x - go(.31) + 1.2 * q.y;                      // one long wave, with a smaller one riding on it
+  float sl = TALL * LONG * (.57 * cos(a) + .22 * cos(b)); vec2 f = vec2(q.x + .22 * q.y, (q.y + TALL * (.37 * sin(a) + .07 * sin(b))) / sqrt(1. + .45 * sl * sl)), dir = normalize(vec2(1., -sl)), side = vec2(-dir.y, dir.x);
+  COAT col = COAT(0.); g = vec2(0.); wet = 0.; streak = 0.; float see = 1., size = BRUSH * .66 * .66 * .66 * .66; int first = 4;
+#ifdef SOFT
+  first = 1; size = BRUSH * .66;       // broad strokes only
+#endif
+  for (int l = first; l >= 0 && see > .02; l--) {              // five brushes, from the finest on top to the widest, until the canvas is covered
+    float fl = float(l), reach = 6.4 - .35 * fl; vec2 cell = vec2(size * reach, size), off = vec2(.37, .21) * fl, at0 = f / cell + off, id0 = floor(at0 - vec2(.5, 0.));      // a stroke never reaches past the middle of the next cell, so two columns are enough
+    for (int j = 5; j >= 0 && see > .02; j--) {
+      vec2 id = id0 + vec2(j % 2, j / 2 - 1); vec4 h = rnd4(id + 71. * fl + 200.);
+      vec2 c = id + .5 + (h.xy - .5) * vec2(.44, .7); float age = fract(run(.06, 1.) + h.z), life = ss(0., .25, age) * ss(1., .70, age);      // every stroke is laid down, slides on and is painted over
+      vec2 u = at0 - c; u.x -= (age - .5) * .28; if (abs(u.y) > .85 || abs(u.x) > .74) continue;
+      vec4 h2 = rnd4(id.yx + 37. * fl + 500.); if (l > 1 && h2.w > .62) continue;
+      u.y += (h.w - .5) * .7 * u.x * u.x + .10 * sin(u.x * 4. + h.x * 6.);
+      float wide = (.34 + .22 * h2.x) * (.30 + .70 * life), len = .60 * life + .02, v = u.y / wide;
+      if (abs(v) > 1.05 || abs(u.x) > len + .12) continue;
+      float f1 = v * 9. + h2.y * 40. + .8 * sin(u.x * 5. + h.w * 6.), f2 = v * 23. + h2.z * 40. + .9 * sin(u.x * 4.), f3 = v * 51. + h.w * 40., fine = ss(.0040, .0012, px / size * .1);
+      float hair = .5 * sin(f1) + .32 * sin(f2) + .18 * sin(f3) * fine, tail = u.x + .07 * hair + .05 * v * v;
+      float on = ss(1., .90 - px / (wide * size), abs(v)) * ss(len, len - .05, tail) * ss(-len - .02, -len + .03, u.x - .03 * v * v + .02 * hair);
+      on *= mix(1., ss(-.15, .25, hair + .35 - .75 * ss(.1, 1., tail / len)), ss(-.2, .5, tail / len));                  // the brush runs dry
+#ifdef SOFT
+      on = ss(1., .50, abs(v)) * ss(len, len - .16, tail) * ss(-len, -len + .16, u.x);
+#endif
+#if defined(MADE) && !defined(SOFT)
+      if (on < .5) continue; on = see;                     // halfway between two colours of a recipe lies a third, so here a stroke covers or it doesn't
+#else
+      if (on < .003) continue; on *= .95 * see;
+#endif
+      see -= on; float ridge = .30 * cos(f1) + .42 * cos(f2) + .35 * cos(f3) * fine + 1.7 * v * v * v * v * v, thick = 1. + .30 * hair; COAT k = paint((c - off) * cell + vec2(u.x * cell.x * .75, 0.), h2);
+#ifndef MADE
+      k *= thick;
+#endif
+      col += on * k; streak += on * thick; g += on * (side * ridge + dir * ss(len - .08, len, tail)); wet += on * (.4 + .6 * h2.w);
+    }
+    size /= .66;
+  }
+  if (see > .02) { col += see * .7 * paint(f, vec4(.5)); streak += see; }
+  return col;
+}
+`;
+const TEMPEST = `
+#ifdef MADE
+#define CUTS mix(34., 104., FINE)
+#define WIND (mix(.45, 1.25, R[3].x) * (R[3].y < .5 ? -1. : 1.))
+#define ROOM mix(.45, .85, R[3].z)
+#define K1 1.35
+#else
+#define CUTS 66.
+#define WIND -.95
+#define ROOM .62
+#define K1 1.
+#endif
+float puff(float n) { return sqrt(n * n + .012); }                        // round on top, with a crease where two meet
+float cloud(vec2 o) {                  // how far the storm stands out. o is measured from its middle, and everything is wound around that
+  float r2 = dot(o, o) + .03, a = WIND * log(r2) + .10 * sin(go(.31)), c = cos(a), s = sin(a); vec2 w = vec2(o.x * c + o.y * s, o.y * c - o.x * s); w += .16 * vec2(N(0, w * 1.1), N(0, w.yx * 1.1 + 4.));
+  return .55 * puff(Nd(0, w * 1.35, vec2(.05, .01))) + .30 * puff(Nd(1, w * 1.35 * K1, vec2(.07, .0))) + .16 * puff(Nd(1, w * 3.1 * K1 + 3., vec2(.05, .02))) + .07 * puff(Nd(1, w.yx * 6.3 * K1 + 1., vec2(.03, .02)));
+}
+float cut(float c, float tone, float w) {                                 // one set of lines. The brighter the place, the wider the cut
+  float f = abs(fract(c) - .5) * 2., e = clamp(w * 2., .02, 1.);
+  return mix(ss(1. - tone - e, 1. - tone + e, f) * ss(.03, .12, tone), tone, ss(.35, .7, w));
+}
+float lamp(vec2 o, vec2 from) {        // how much light reaches a place. from: the way to the light
+  float r = sqrt(dot(o, o) + .004); return (.10 + 1.25 * gs(r - ROOM, .52) * (.45 + .55 * dot(o / r, normalize(from)))) * (1. + .14 * sin(go(.31))) * ss(.02, .40, r);
+}
+vec2 tempest(vec2 o, vec2 from) {      // how light a place is, and whether a line is cut there
+  const float E = .008; float r = sqrt(dot(o, o) + .004), h = cloud(o); vec2 g = vec2(cloud(o + vec2(E, 0.)) - h, cloud(o + vec2(0., E)) - h) / E;
+  vec3 n = normalize(vec3(-g * 1.25, 1.)); from *= .877;
+  float lit = max(dot(n, normalize(vec3(from, .42))), 0.), back = max(dot(n, normalize(vec3(-from * 1.09, .15))), 0.), low = ss(.10, .62, h), tone = clamp((1.55 * lit * lit * lit * low + .16 * back * back + .02) * lamp(o, from), 0., .93);
+  float c = (r - .30 * h) * CUTS, wc = length(o / r - .30 * g) * CUTS * px;                                       // the lines run round the middle and bend over the form
+  float d = (o.x * .86 - o.y * .50 + .26 * h) * CUTS * .92, wd = length(vec2(.86 + .26 * g.x, -.50 + .26 * g.y)) * CUTS * .92 * px;
+  float hand = 1. + .16 * sin(d * .9 + 3. * sin(floor(c) * 2.3)) + .10 * sin(d * .23 + floor(c) * 1.7);      // no hand cuts evenly
+  return vec2(tone, max(cut(c, clamp(tone * 1.12 * hand, 0., .95), wc), cut(d, clamp((tone - .34) * .95, 0., .8), wd) * .9));
+}
+`;
+const CINDER = `
+#ifdef MADE
+#define GAP mix(.52, .19, FINE)
+#define ALIVE mix(-.10, .35, R[3].x)
+#define SPILL 2.6
+#if defined(SATIN) || defined(CHROME) || defined(VELVET)
+#define SOFT                           // these feel their way over the surface in small steps, and would trip over a sharp edge
+#endif
+#define BITE mix(.4, 1.5, R[3].y)
+#define K1 1.4
+#else
+#define GAP .33
+#define ALIVE -.18
+#define SPILL 1.
+#define BITE 1.
+#define K1 1.
+#endif
+float when(vec2 q) {                   // the order in which the paper burns
+  vec2 w = q + .16 * vec2(N(0, q * 1.2 + 2.), N(0, q.yx * 1.2));
+  float bite = N(1, w * 2.1 * K1), nip = N(1, w.yx * 5.2 * K1 + 2.), fine = N(1, w * 13. * K1);      // it goes in bites: round hollows with sharp points left between them
+  return .40 * (w.x * .62 + w.y * .78) + .30 * N(0, w * 1.05) - BITE * (.100 * sqrt(bite * bite + .004) + .034 * sqrt(nip * nip + .004)) - .011 * sqrt(fine * fine + .006);
+}
+vec3 cinder(vec2 q, vec2 l, float room, out vec3 paper) {      // the fire, and the paper by itself. l: the way to the light
+  const float E = .004; float h = when(q); vec2 g = vec2(when(q + vec2(E, 0.)) - h, when(q + vec2(0., E)) - h) / E;
+  float len = max(length(g), .16), t = run(.045, 1.), u = h / GAP - t + 40., k = floor(u), f = u - k, n = k + t - 40.; vec2 dir = g / len;
+  float own = f * GAP / len, above = (1. - f) * GAP / len, w = max(px * 1.4, .0012), own2 = mix(own, f * GAP / .52, ss(.0, .05, own)), above2 = mix(above, (1. - f) * GAP / .52, ss(.0, .05, above));      // how far it is to this sheet's own burning edge, and to the edge of the sheet above
+  float wind = .35 * sin(go(.6) + 2.4 * q.x - 1.3 * q.y) + ALIVE, hot = ss(-.15, .85, N(1, (q * .8 + n * .9) * K1) + wind), hot2 = ss(-.15, .85, N(1, (q * .8 + (n + 1.) * .9) * K1) + wind);      // most of it is out; a breath of wind lights a stretch
+  float flick = .80 + .20 * sin(go(2.2) + 9. * N(1, q * 3. * K1)), pulp = N(1, q * 13. * K1 + 4.), fibre = N(1, q * 29. * K1 + 2. * pulp), coal = ss(-.7, .5, N(1, q * 23. * K1 + 7.) + .5 * N(1, q.yx * 47. * K1)), face = dot(-dir, l), curl = exp(-own2 * 9.);      // the edge lifts as it dries
+#ifdef SOFT
+  pulp = fibre = 0.; w = max(w, .004);
+#endif
+  paper = vec3(.0068, .0063, .0066) * (1. + .10 * fibre + .10 * pulp) * room;
+  paper *= 1. + 2.0 * curl * max(face, 0.) - .5 * curl * max(-face, 0.); paper *= 1. - .88 * exp(-own2 * 34.);
+  paper += vec3(.026, .025, .026) * gs(own - .014, .006) * (.35 + .65 * max(face, 0.)) * (.6 + .4 * pulp) * room;      // a thread of grey ash
+  paper *= 1. - .82 * exp(-above2 * 11.);                                  // under the next sheet it is dark
+  vec3 c = vec3(.85, .17, .025) * hot2 * flick * (.050 * exp(-above2 * 7.) + .16 * exp(-above2 * 26.)) * (.8 + .3 * fibre) * SPILL + vec3(.75, .10, .012) * hot * flick * .10 * exp(-own2 * 20.);      // but for the glow of its edge
+  float line = gs(own, .0042 + w) * (.12 + .88 * coal), line2 = gs(above, .0042 + w) * (.12 + .88 * coal);
+  return c + (vec3(1.5, .34, .045) * line + vec3(1.1, .75, .30) * gs(own, .0018 + w) * hot * hot) * hot * flick + (vec3(1.5, .34, .045) * line2 + vec3(1.1, .75, .30) * gs(above, .0018 + w) * hot2 * hot2) * hot2 * flick;
+}
+`;
+
 const SCENES = [
 { id: "halo", name: "Halo", text: "Light sliding over rings of ribbed glass", accent: "#2f8cff", grain: .03, noise: [1.7], stops: BURN, smooth: .02, at: [.75, .3], glsl: `
 float lit(vec2 p) {
@@ -705,5 +897,27 @@ vec3 scene(vec2 p) {                   // strands lie along circles round a poin
   v += see * bg * mix(1., shade, .55);
   vec3 col = pal(clamp(v * 1.08, 0., 1.));
   return col;
+}` },
+{ id: "vigil", name: "Vigil", text: "The last light, breathing behind the dark", accent: "#8fa3bd", grain: .045, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#020204"],[.16,"#0a0c11"],[.34,"#1b2029"],[.52,"#3e4856"],[.70,"#7b8794"],[.86,"#bfc5c8"],[1,"#f1efe9"]], glsl: VIGIL + `
+vec3 scene(vec2 p) { return pal(1. - exp(-vigil(ax(p - vec2(min(asp * .16, .26), 0.), -13.)) * 1.75)); }` },
+{ id: "umber", name: "Umber", text: "Oil paint that never dries", accent: "#c98f3c", grain: .03, noise: [1.0, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#040403"],[.25,"#0d2a20"],[.5,"#5b1210"],[.75,"#b8782a"],[1,"#ead9b4"]], glsl: UMBER + `
+vec3 scene(vec2 p) {
+  vec2 q = ax(p - vec2(min(asp * .10, .18), .05), -27.), g; float wet, streak; vec3 col = umber(q, g, wet, streak);
+  float s = dot(ax(g, 27.), normalize(vec2(-.7 + .4 * M.x, -.7 - .4 * M.y))), lum = dot(col, vec3(.3, .6, .1));
+  col *= 1. + .40 * clamp(s, -1.5, 1.8); col += vec3(1., .90, .72) * pow(max(s, 0.), 3.) * wet * (.0035 + .06 * lum);      // wet paint catches the lamp
+  return 1. - exp(-col * (.26 + .92 * exp(-dot(q, q) * .50)) * 1.9);
+}` },
+{ id: "tempest", name: "Tempest", text: "A storm cut into black, one line at a time", accent: "#cfc2a4", grain: .03, noise: [1.0, 2.3], smooth: .02, at: [0, 0],
+  stops: [[0,"#040404"],[.4,"#2a2822"],[.75,"#a39a84"],[1,"#efe6d0"]], glsl: TEMPEST + `
+vec3 scene(vec2 p) {
+  vec2 t = tempest(p - vec2(min(asp * .40, .72), .34), vec2(-.707 + .4 * M.x, -.707 - .34 * M.y)); vec3 bone = mix(vec3(.50, .44, .33), vec3(.88, .80, .64), ss(.1, .8, t.x));
+  return vec3(.0014, .0014, .0015) + bone * t.y * (.22 + .85 * ss(.0, .6, t.x)) + vec3(.012, .011, .009) * t.x;
+}` },
+{ id: "cinder", name: "Cinder", text: "Black paper, burning down to the next sheet", accent: "#ff6a2b", grain: .035, noise: [1.0, 2.4], smooth: .02, at: [0, 0],
+  stops: [[0,"#040303"],[.3,"#1b1512"],[.55,"#7a1f08"],[.8,"#ff6a1e"],[1,"#ffd9a0"]], glsl: CINDER + `
+vec3 scene(vec2 p) {
+  vec3 paper, fire = cinder(p, normalize(vec2(-.6 + .4 * M.x, -.8 - .3 * M.y)), .12 + 1.05 * exp(-dot(p - vec2(-.35, -.35), p - vec2(-.35, -.35)) * .6), paper); return 1. - exp(-(paper + fire) * 1.6);
 }` },
 ];

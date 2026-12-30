@@ -461,18 +461,24 @@ $("reset").onclick = () => {
 const knobs = {}; for (const k of KNOBS) knobs[k.id] = new Spring(50, M.calm);
 let tab = "make"; const mine = () => next?.swap?.s.made || SCENES[next ? next.i : st.scene]?.made;
 function touched() { const s = SCENES[st.scene]; tint(s); address(); }
+function strip(d) {                    // a row that scrolls sideways and fades where there is more
+  d.addEventListener("wheel", e => { if (!e.deltaX && d.scrollWidth > d.clientWidth) { e.preventDefault(); d.scrollLeft += e.deltaY; } }, { passive: false });
+  const fade = () => { d.classList.toggle("more", d.scrollLeft + d.clientWidth < d.scrollWidth - 4); d.classList.toggle("less", d.scrollLeft > 4); }; d.addEventListener("scroll", fade, { passive: true }); return fade;
+}
 const rows = Object.entries(PARTS).map(([key, list]) => {
   const d = document.createElement("div"), pill = document.createElement("i"); d.className = "chips"; d.role = "group"; d.ariaLabel = key; d.append(pill);
   for (const p of key === "shape" ? [...list.slice(12).reverse(), ...list.slice(0, 12)] : list) { const b = document.createElement("button"); b.textContent = p.name; b.dataset.id = p.id; d.append(b); b.onclick = () => { const r = b.getBoundingClientRect(); if (mine()?.[key] !== p.id) change({ [key]: p.id }, r.left + r.width / 2, r.top + r.height / 2); }; }
-  d.addEventListener("wheel", e => { if (!e.deltaX && d.scrollWidth > d.clientWidth) { e.preventDefault(); d.scrollLeft += e.deltaY; } }, { passive: false });
-  const fade = () => { d.classList.toggle("more", d.scrollLeft + d.clientWidth < d.scrollWidth - 4); d.classList.toggle("less", d.scrollLeft > 4); }; d.addEventListener("scroll", fade, { passive: true });
-  $("rows").append(d); return { key, d, pill, fade };
+  const fade = strip(d); $("rows").append(d); return { key, d, pill, fade };
 });
 const wells = [0, 1, 2, 3, 4].map(k => {
   const l = document.createElement("label"), c = document.createElement("input"); c.type = "color"; c.ariaLabel = `Colour ${k + 1} of 5, dark to light`; l.append(c); $("wells").append(l);
-  c.oninput = () => { const s = SCENES[st.scene]; if (!s.made || next) return; s.made.colours[k] = c.value; tint(s); colours(works[st.scene].lut, s); l.style.background = c.value; colour(); }; c.onchange = () => { if (SCENES[st.scene].made) { touched(); keep(); } };
+  c.oninput = () => { const s = SCENES[st.scene]; if (!s.made || next) return; s.made.colours[k] = c.value; tint(s); colours(works[st.scene].lut, s); l.style.background = c.value; colour(); }; c.onchange = () => { if (SCENES[st.scene].made) { touched(); keep(); showMaker(); } };
   return { l, c };
 });
+const dyes = DYES.map(({ name, colours: c }) => {
+  const b = document.createElement("button"); b.ariaLabel = b.title = name; b.style.background = `linear-gradient(100deg, ${c.map((h, k) => `${h} ${8 + k * 21}%`).join()})`; $("dyes").append(b);
+  b.onclick = () => { const r = b.getBoundingClientRect(); if (mine() && mine().colours.join() !== c.join()) change({ colours: [...c] }, r.left + r.width / 2, r.top + r.height / 2); }; return { b, all: c.join() };
+}), dyesFade = strip($("dyes"));
 $("dye").onclick = () => { const r = $("dye").getBoundingClientRect(), c = palette(Math.random, roll.hue); roll.hue = hueOf(c[2]); if (mine()) change({ colours: c }, r.left + 22, r.top + 22); };
 for (const k of KNOBS) sliders.push(new Slider(k, $("knobs"), { get: () => mine()?.[k.id] ?? Math.min(50, k.max), set: v => { const m = SCENES[st.scene].made; if (!m) return; m[k.id] = v; if (next?.swap) next.swap.s.made[k.id] = v; knobs[k.id].goal = v; touched(); } }));
 function showMaker() {
@@ -481,6 +487,7 @@ function showMaker() {
     let on = null; for (const b of r.d.querySelectorAll("button")) { const yes = m?.[r.key] === b.dataset.id; b.setAttribute("aria-pressed", yes); if (yes) on = b; }
     r.pill.style.opacity = on ? 1 : 0; if (on && on.offsetWidth) { r.pill.style.transform = `translateX(${on.offsetLeft}px)`; r.pill.style.width = on.offsetWidth + "px"; if (on.offsetLeft < r.d.scrollLeft + 20 || on.offsetLeft + on.offsetWidth > r.d.scrollLeft + r.d.clientWidth - 20) r.d.scrollTo({ left: on.offsetLeft - r.d.clientWidth / 2 + on.offsetWidth / 2, behavior: still.matches ? "auto" : "smooth" }); } r.fade();
   }
+  const worn = m?.colours.join(); for (const { b, all } of dyes) { const yes = all === worn; if (yes && b.ariaPressed !== "true" && (b.offsetLeft < $("dyes").scrollLeft + 20 || b.offsetLeft + b.offsetWidth > $("dyes").scrollLeft + $("dyes").clientWidth - 20)) $("dyes").scrollTo({ left: b.offsetLeft - $("dyes").clientWidth / 2 + b.offsetWidth / 2, behavior: still.matches ? "auto" : "smooth" }); b.ariaPressed = yes; } dyesFade();
   if (m) wells.forEach((w, k) => { w.c.value = m.colours[k]; w.l.style.background = m.colours[k]; }); sliders.slice(PARAMS.length).forEach(s => {
     if (s.p.only) { const d = s.c.parentNode, away = m?.shape !== s.p.only; if (d.hidden !== away) { d.hidden = away; s.fit(); if (panels[0].open) panels[0].place(); } }      // an amount only one shape has
     s.held || s.set();
