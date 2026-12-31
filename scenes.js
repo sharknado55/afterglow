@@ -11,6 +11,7 @@ in vec2 uv; out vec4 o;
 uniform float T, asp, zoom, hue, twist, liquid, flip, px, day;
 uniform vec2 M, org, at;
 uniform vec4 tile;
+uniform vec4 hand;                     // the pointer: where it is, how much it counts, how far it is pressed
 uniform sampler2D F, L;
 uniform vec3 W[28];
 uniform vec4 R[52];
@@ -814,39 +815,53 @@ vec3 scene(vec2 p) {
 vec3 scene(vec2 p) { return 1. - exp(-mach(ax((vec2(p.x, -p.y) - vec2(asp * .34, .30)) / min(1., asp * .95), -48. + 3. * M.x)) * 1.6); }` },
 { id: "core", name: "Core", solid: true, text: "Looking into the engine while it burns", accent: "#3a8dff", grain: .022, noise: [2.2, 4.5], stops: BURN, smooth: .02, at: [0, 0], glsl: CORE + `
 vec3 scene(vec2 p) { return 1. - exp(-core((vec2(p.x, -p.y) - vec2(min(asp * .34, .62) - .28 * max(1. - asp, 0.), .10)) / min(1., asp * .85) / 1.8) * 1.6); }` },
-{ id: "bloom", name: "Bloom", text: "Pink satin, opening and never fully open", accent: "#ff5fa8", grain: .022, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
-  stops: [[0,"#040105"],[.12,"#170318"],[.27,"#4d0a38"],[.43,"#a01258"],[.58,"#ee2c7c"],[.72,"#ff5f9f"],[.86,"#ff9cc4"],[1,"#ffe0ea"]], glsl: `
-vec3 scene(vec2 p) {                   // rings of three folds, each ring lying on the next wider one. They grow and turn, and new ones come out of the middle
-  const float GROW = .36, THREE = TAU / 3., LEAN = .55;
-  vec2 c = vec2(min(asp * .30, .52), .16), q = p - c; float grow = run(.17, 1.), fr = grow - floor(grow);
-  q += .050 * vec2(N(0, p * .8), N(0, p.yx * .8 + 3.));
-  float far = length(q), first = floor((log(min(far, length(q - vec2(.10, -.07))) + .02) + 3.8) / GROW - fr - .8), see = 1., shade = 1., v = 0., hot = 0.;
-  for (int i = 0; i < 7; i++) {        // from the top down, until nothing shows through
-    float n = max(first, 0.) + float(i) + fr, R = -3.8 + GROW * n, size = exp(R);
-    vec2 o = q - (vec2(.10, -.07) + .05 * vec2(M.x, -M.y)) * exp(-size * 1.6);      // the middle stands closer to you than the edge
-    float r = length(o) + 1e-4, lr = log(r), th = atan(o.y, o.x) - n * .80 + LEAN * lr, near = floor(th / THREE + .5);
-    float age = ss(0., 1.5, n);
-    for (int k = -1; k < 2; k++) {     // every fold lies over the one after it
-      float id = mod(near + float(k), 3.), a = th - (near + float(k)) * THREE, b = a + .10, wob = .05 * sin(3. * a + id * 2.1 + go(.6));
-      float t = R + wob - .20 * b * b - .085 * b * b * b * b - lr, sl = .40 * b + .34 * b * b * b, d = t * r / length(vec2(1. + LEAN * sl, sl)), w = max(px * 1.3, .0012);
-      float on = ss(-w, w, d);
+{ id: "bloom", name: "Bloom", text: "Pink petals, opening and never fully open", accent: "#ff6fa3", grain: .016, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#5a0b45"],[.15,"#9c1763"],[.31,"#df2c79"],[.47,"#ff568f"],[.63,"#ff82a6"],[.78,"#ffaabf"],[.90,"#ffcdd3"],[1,"#ffece4"]], glsl: `
+vec3 scene(vec2 p) {                   // rings of three petals, each ring lying on the next wider one. They grow and turn, and new ones come out of the middle
+  const float GROW = .36, THREE = TAU / 3., LEAN = .42;
+  const vec3 SUN = vec3(-.50, -.62, .60);
+  p += .6 * texture(F, vec2(p.x / asp, -p.y) * zoom * .5 + .5).xy * liquid;      // the water bends the picture less here, because the petals themselves give way
+  vec2 c = vec2(min(asp * .30, .52), .12), q = p - c; float grow = run(.17, 1.), fr = grow - floor(grow);
+  q += .040 * vec2(N(0, p * .8), N(0, p.yx * .8 + 3.));
+  float far = length(q), first = floor((log(min(far, length(q - vec2(.08, -.06))) + .02) + 3.8) / GROW - fr - 1.), see = 1., shade = 1.; vec3 col = vec3(0.);
+  for (int i = 0; i < 8; i++) {        // from the top down, until nothing shows through
+    float n = max(first, 0.) + float(i) + fr, R = -3.8 + GROW * n, size = exp(R), age = ss(0., 1.5, n), wide = ss(3., 11., n);
+    vec2 o = q - (vec2(.08, -.06) + .05 * vec2(M.x, -M.y)) * exp(-size * 1.6);      // the middle stands closer to you than the edge
+    float r = length(o) + 1e-4, lr = log(r), th = atan(o.y, o.x) - n * .80 + LEAN * lr, near = floor(th / THREE + .5); vec2 er = o / r, et = vec2(-er.y, er.x);
+    for (int k = -1; k < 2; k++) {     // every petal lies over the one after it
+      float id = floor(mod(near + float(k) + .5, 3.)), turn0 = (near + float(k)) * THREE, u = id * 2.1 + n * .9, own = mix(.45, 1., wide);
+      float away = max(abs(th - turn0) - .38, 0.); away *= away; if (R + .29 - .10 * away - .16 * away * away - lr < -.9) continue;      // too far off to lie or throw a shadow here
+      float beat = (id < .5 ? go(.55) : id < 1.5 ? go(.80) : go(1.05)) + n * 1.9 + id * 2.4, open = sin(beat), curl = sin(beat - 1.3);      // every petal keeps its own time
+      float mid = R - .22, aim = turn0 + n * .80 - LEAN * mid; vec2 dir = vec2(cos(aim), sin(aim)), at0 = c + (q - o) + exp(mid) * dir, far0 = hand.xy - at0;
+      float near0 = exp(-dot(far0, far0) / pow(.10 + .50 * size, 2.)), up = near0 * hand.z, down = near0 * hand.w;      // the one under the pointer opens towards it, and gives way when pressed
+      vec2 blow = texture(F, vec2(at0.x / asp, -at0.y) * zoom * .5 + .5).xy * liquid / max(size, .30);      // a stroke pushes it along
+      float lift = clamp(own * .055 * open + .13 * up - .20 * down + 1.5 * dot(blow, dir), -.24, .19);
+      float a = th - turn0 - own * .075 * sin(beat + .9) - clamp(2. * (blow.y * dir.x - blow.x * dir.y) + .16 * up * (far0.y * dir.x - far0.x * dir.y) / size, -.22, .22), b = a + .06;
+      float w1 = 3. * a + u + go(.6), w2 = 5.6 * a - u * 1.7 + 1.1 * sin(2. * a + u) - go(.6), ruf = .030 + .030 * wide, b2 = b * b;
+      float t = R + lift + ruf * sin(w1) + ruf * .42 * sin(w2) + .05 * exp(-b2 * 9.) - .10 * b2 - .16 * b2 * b2 - lr;
+      float sl = ruf * 3. * cos(w1) + ruf * 2.35 * cos(w2) - .9 * b * exp(-b2 * 9.) - .20 * b - .64 * b * b2;
+      float d = t * r / length(vec2(1. - LEAN * sl, sl)), w = max(px * 1.3, .0012), on = ss(-w, w, d);
       if (on > 0.) {
-        float D = max(d, 0.) / size, face = dot(normalize(o), normalize(vec2(-.55, -.83))), lean = .5 + .5 * face;
-        float roll = exp(-D * 5.5), fold = .5 + .5 * sin(a * 5. + 2.2 * N(1, vec2(a, lr * 1.2 + id)) - go(.6));
-        float lit = .13 + .30 * lean + .34 * roll * (.35 + .65 * lean) + .10 * fold * (1. - roll) * lean - .09 * a;
-        float sheen = gs(D - .16 - .05 * sin(a * 2. + go(.6)), .075) * pow(.5 + .5 * cos(a - .4 + .7 * sin(go(.31) + id)), 3.) * lean;
-        float rim = gs(d - .004, .0035 + px) * (.02 + 1.1 * lean * lean * pow(.5 + .5 * cos(a * 1.1 + .5), 3.));
-        v += see * on * shade * (lit + .34 * sheen) * age; hot += see * on * shade * rim * age;
+        float D = max(d, 0.) / size, lip = exp(-D * (10. + 3. * sin(2.3 * a + u * 1.3) - 2.6 * curl - 2. * up));
+        float folds = cos(a * 6. + u + 1.2 * N(1, vec2(a * 1.4 + id, n * .5))) * .30 + .10 * cos(a * 17. + 3. * u) * ss(.02, .3, D);
+        float sr = .75 * ss(.02, .55, D) + .25 - 1.75 * lip + .35 * sin(D * 9. + u) * exp(-D * 3.) - .28 * open - .30 * up + .55 * down, st = .50 * a + .26 * curl + folds * (.35 + .65 * exp(-D * 2.)) - .9 * sl * lip;
+        vec3 nor = normalize(vec3(-(sr * er + st * et) * .80, 1.)), sun = normalize(SUN);
+        float lamb = dot(nor, sun), soft = pow(clamp(lamb * .5 + .5, 0., 1.), 1.7), shine = pow(max(dot(nor, normalize(sun + vec3(0., 0., 1.))), 0.), 26.);
+        float vein = .5 + .5 * sin(a * 46. + 5. * sin(a * 9. + u) + 2. * D);
+        float lit = .08 + .72 * soft + .15 * exp(-D * 3.2) + .025 * (vein - .5) * ss(.03, .25, D) + .03 * wide + .16 * hand.z * exp(-dot(p - hand.xy, p - hand.xy) * 5.) + .05 * up - .10 * down;
+        vec3 tone = pal(lit * mix(.42, 1., shade) + .13 * exp(-D * 26.) * (1. - .6 * soft));      // light comes through the thin edge
+        float warm = clamp(.95 - 1.05 * wide + .30 * sin(u * 1.4), 0., 1.);      // apricot in the heart, a little lilac further out
+        tone = mix(tone * vec3(1.02, .90, 1.02), tone * vec3(1.08, 1., .74) + vec3(.16, .035, 0.) * (1. - soft) * shade, warm);
+        tone += vec3(1., .80, .80) * (.20 * shine + .30 * gs(d / size - .012, .012 + px / size) * soft * soft) * shade;
+        col += see * on * tone * mix(.7, 1., age);
         see *= 1. - on;
       }
-      shade *= 1. - .62 * exp(-max(-d, 0.) / size * 6.) * (1. - on);
+      shade *= 1. - .75 * exp(-max(-d, 0.) / size * 5.) * (1. - on) * ss(2.9, 1.7, abs(a)) * ss(-.9, -.45, t);
     }
     if (see < .004) break;
   }
-  float room = .20 + .95 * exp(-dot(q - vec2(-.25, -.2), q - vec2(-.25, -.2)) * .55);
-  float lum = v * room * 1.25; vec3 col = pal(lum < .55 ? lum : .55 + .40 * (1. - exp(-(lum - .55) / .40))) + vec3(1., .34, .56) * hot * room;
-  col += pal(.62) * .30 * exp(-far * 9.);
-  return col / pow(1. + pow(col, vec3(3.)), vec3(1. / 3.)) * 1.08;
+  col *= .92 + .22 * exp(-dot(q - vec2(-.3, -.3), q - vec2(-.3, -.3)) * .5);
+  return col / pow(1. + pow(col, vec3(12.)), vec3(1. / 12.)) * 1.05;
 }` },
 { id: "chiffon", name: "Chiffon", text: "Sheer pink hems, falling one over another", accent: "#ff8fb4", grain: .022, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
   stops: [[0,"#1c0311"],[.14,"#4f0a2d"],[.30,"#a01e54"],[.46,"#e4497f"],[.62,"#fc7ea6"],[.78,"#ffa9c4"],[.90,"#ffcfdd"],[1,"#fff0f3"]], glsl: `

@@ -150,6 +150,7 @@ function paint(i, to, o = {}) {
   gl.uniform1f(a.T, w.T); gl.uniform1f(a.day, clock()); gl.uniform1f(a.asp, asp); gl.uniform1f(a.zoom, o.bead ? 1 : z); gl.uniform1f(a.hue, soft.hue.x * Math.PI / 180);
   gl.uniform1f(a.twist, o.twist || 0); gl.uniform1f(a.liquid, halves ? soft.liquid.x / 50 * mouse.x : 0); gl.uniform1f(a.flip, o.flip ? 1 : 0); gl.uniform1f(a.px, 2 / (o.tall || to.h) / z);
   gl.uniform2f(a.M, o.bead ? 0 : lean[0].x, o.bead ? 0 : lean[1].x); gl.uniform2f(a.org, trip.org[0], trip.org[1]);
+  if (o.bead) gl.uniform4f(a.hand, 0, 0, 0, 0); else gl.uniform4f(a.hand, (hand[0].x / W * 2 - 1) * asp / z + lean[0].x * .03, (hand[1].x / H * 2 - 1) / z + lean[1].x * .03, hand[2].x, hand[3].x);
   const k = o.bead ? 1 : clamp((1.25 - asp) / .7, 0, 1); gl.uniform2f(a.at, s.at[0] * k, s.at[1] * k);
   gl.uniform4fv(a.tile, o.tile || [0, 0, 1, 1]); gl.uniform3fv(a.W, w.nums.W); gl.uniform4fv(a.R, w.nums.R); gl.uniform4fv(a.rip, o.bead ? calm : rips);
   o.at ? draw(to, ...o.at) : draw(to);
@@ -194,6 +195,7 @@ function pace(ms, now) {
 let touchedAt = 0; for (const n of ["pointerdown", "pointermove", "pointerup", "scroll", "wheel", "keydown", "click", "resize"]) addEventListener(n, () => { touchedAt = performance.now(); }, { capture: true, passive: true });
 const ptr = { x: W / 2, y: H / 2, px: W / 2, py: H / 2, on: false, over: false, down: false, last: -9e9 };
 const lean = [new Spring(0, M.calm), new Spring(0, M.calm)];
+const hand = [new Spring(W / 2, M.calm), new Spring(H / 2, M.calm), new Spring(0, M.calm), new Spring(0, M.pop)];      // where a wallpaper feels the pointer, how much, and how far it is pressed
 const head = [new Spring(W / 2, M.front), new Spring(H / 2, M.front)], tail = [new Spring(W / 2, M.back), new Spring(H / 2, M.back)], ball = new Spring(0, M.pop);
 const toP = (x, y) => [(x / W * 2 - 1) * W / H, y / H * 2 - 1];
 let ring = 0; const side = x => x / W * 2 - 1;      // where a sound comes from
@@ -659,6 +661,8 @@ function tick(ms) {
     const speed = st.paused ? 0 : soft.flow.x / 40 * dt; for (const w of works) w.T += speed; if (outgoing) outgoing.w.T += speed;
     for (let i = 0; i < 4; i++) { rips[i * 4 + 2] += dt * 1.25; rips[i * 4 + 3] *= Math.pow(.16, dt); }
     lean[0].goal = ptr.on && st.mouse ? ptr.x / W * 2 - 1 : 0; lean[1].goal = ptr.on && st.mouse ? ptr.y / H * 2 - 1 : 0;
+    if (ptr.on) { if (hand[2].x < .02) { hand[0].jump(ptr.x); hand[1].jump(ptr.y); } hand[0].goal = ptr.x; hand[1].goal = ptr.y; }
+    hand[2].goal = ptr.on && st.mouse ? 1 : 0; hand[3].goal = ptr.down && st.mouse ? 1 : 0;
     const v = trip.v.x, moving = v < .995; load.owed += dt;
     same = LITE && !moving && !!shownTex && --load.left > 0;
     if (!same) {
