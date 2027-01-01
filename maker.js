@@ -1,5 +1,5 @@
 // New wallpapers. A recipe picks one shape, one bend and one finish, five colours, some amounts and a seed.
-// f(p) is the shape seen through the bend, 0 (first colour) to 1 (last colour). R[0] holds the amounts, R[51].x the circles of Field, the other R are random, 0 to 1.
+// f(p) is the shape seen through the bend, 0 (first colour) to 1 (last colour). R[0] holds the amounts, R[51].x the circles of Field, R[51].y how big letters are, the other R are random, 0 to 1.
 const MAKER = `
 float osc(float x) { return .5 - .5 * cos(3.14159265 * x); }
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -261,6 +261,28 @@ float form(vec2 p) {                    // Detail sets how close the edges follo
   const vec3 EYE = vec3(.50, .32, .18); vec3 paper, c = 1. - exp(-1.6 * cinder(p - spot(R[4], vec2(.8, .5)), ax(normalize(vec2(-.6 + .4 * M.x, -.8 - .3 * M.y)), R[0].z), .30 + .95 * exp(-dot(p, p) * .45), paper));
   return relief(min(.22 * sqrt(max(dot(paper, EYE), 0.) * 45.) + .95 * pow(dot(c, EYE) + 1e-5, .62), 1.));      // the sheets keep to the dark colours and the fire has the rest
 }` },
+{ id: "parasite", name: "Parasite", glsl: "#define MADE\n" + HOST + `
+#define SICK                             // tells the finishes with letters that there is something to catch
+float form(vec2 p) {                    // Detail sets how often it is wound up, the seed where it lies and what its feelers are like
+  float v = host(p, ax(spot(R[4], vec2(min(asp * .30, .55), .22)) + .07 * hand.z * hand.xy, R[0].z));
+#if defined(ASCII) || defined(ALIEN)
+  return v;
+#endif
+  return max(v, .10 * sick);
+}` },
+{ id: "undertow", name: "Undertow", glsl: "#define MADE\n" + PULL + `
+#define MIDDLE spot(R[4], vec2(min(asp * .35, .6), .30))
+float form(vec2 p) {                    // Detail sets how tight it is wound, the seed where the hole is, how big, and how many arms go in
+  return pull(p - ax(MIDDLE, R[0].z));
+}` },
+{ id: "pages", name: "Pages", glsl: "#define MADE\n" + PAGES + `
+float form(vec2 p) { return min(pages(p + 4. * R[4].xy).x, 1.); }` },
+{ id: "murmur", name: "Murmur", glsl: "#define MADE\n" + CROWD.replace("float crowd(", "float turning(") + `
+#define HEADED                           // it knows which way its letters fly
+float heading;
+float form(vec2 p) {                    // Detail sets how tight the flock turns, the seed how it folds. The pointer scares it
+  float v = turning(p * 1.05, heading); heading += radians(R[0].z); return min(v, 1.);
+}` },
 ];                                     // new shapes go last, because a wallpaper's code holds their number
 
 const BENDS = [
@@ -297,6 +319,26 @@ vec3 face(vec2 p, float v, float k) { const float e = .008; vec2 g = rise(p, v, 
 const vec3 SUN = vec3(-.4767, -.6674, .5721);
 float shine(vec3 n, float k) { return pow(clamp(dot(n, normalize(SUN + vec3(0., 0., 1.))), 0., 1.), k); }
 `;
+const TYPED = LETTERS + `
+#define PLACE mix(.0095, .042, R[51].y)   // how wide the place of a letter is
+vec3 paper(float v) { return pal(.02 + .10 * v); }
+vec3 typed(vec2 s, float v) { return mix(paper(v), pal(.20 + .80 * v), s.x * (.35 + .65 * v)) + pal(.15 + .85 * v) * s.y * v * .16; }      // a letter on its background, in the colours of a recipe
+`, GRID = TYPED + `
+vec3 scene(vec2 p) {
+#ifdef SICK
+  const float tall = 1.36;               // a creature needs its letters close together, and nothing but dark around it
+#else
+  const float tall = LINE;
+#endif
+  vec2 size = vec2(PLACE, PLACE * tall), g = dry / size, i = floor(g), q = (g - i - .5) * vec2(1., tall), c = under((i + .5) * size); float h = hash(i), v = f(c), l = sweep(c) * shade, one = px / PLACE;
+#ifdef SICK
+  if (v < .07) return paper(0.);
+  v = clamp(v * l + rim * .8, 0., 1.); float s = hash(i + beatOf(h, .5 + 1.5 * v) * 7.31);
+  return mix(paper(0.), pal(.36 + .64 * v) * (.45 + .9 * v), ink(RUNES > .5 ? rune(s, max(v, .35), q) : stroke(signFor(max(v, .25), s), q), .050 + .030 * v, one).x * inside(q));
+#endif
+  v = clamp(pow(v, .9) * l + rim * .8, 0., 1.); float k = hash(i + beatOf(h, .10 + .8 * v) * 7.31);
+  return typed(letter(q, v, k, RUNES, .038 + .035 * v, one), v);
+}`;
 const FINISHES = [
 { id: "glow", name: "Glow", glsl: `
 vec3 scene(vec2 p) {
@@ -345,14 +387,62 @@ vec3 scene(vec2 p) {
   float v = f(c) * sweep(c) * shade, r = length(q - i), a = max(px / s * 1.2, .05), k = .08 + .46 * sqrt(v);
   return pal(v * .40) * .45 + pal(.22 + .78 * v) * ss(k + a, k - a, r) + rim * pal(.9);
 }` },
-];
+{ id: "ascii", name: "ASCII", letters: 25, glsl: "#define RUNES 0.\n" + GRID },
+{ id: "alien", name: "Alien", letters: 28, glsl: "#define RUNES 1.\n" + GRID },
+{ id: "mosaic", name: "Mosaic", letters: 22, glsl: TYPED + `
+vec3 scene(vec2 p) {                    // big letters where there is little to see, split in four and in four again where there is more
+  float w = PLACE * 8., v = 0., h, big; vec2 i, size;
+  for (int k = 0; k < 4; k++) {
+    size = vec2(w, w * LINE); i = floor(dry / size); h = hash(i + float(k) * 31.7); vec2 c = under((i + .5) * size); v = f(c); v = clamp(v * sweep(c) * shade + rim * .8, 0., 1.); if (k == 3 || v < .14 + .14 * float(k) + .10 * (h - .5)) break; w *= .5;
+  }
+  vec2 q = (dry / size - i - .5) * vec2(1., LINE); big = w / (PLACE * 8.);
+  return typed(ink(stroke(anyLetter(hash(i + beatOf(h, .10 + .5 * v) * 5.17)), q), mix(.040, .016, big) + .055 * v * v, px / w) * inside(q), v);
+}` },
+{ id: "type", name: "Type", letters: 30, glsl: TYPED + `
+vec3 scene(vec2 p) {                    // a page full of text, in heavier type where the picture is stronger
+  vec2 size = vec2(PLACE, PLACE * LINE), g = dry / size, i = floor(g), q = (g - i - .5) * vec2(1., LINE), c = under((i + .5) * size); float h = hash(i), v = f(c); v = clamp(v * sweep(c) * shade + rim * .8, 0., 1.);
+  float s = ink(stroke(anyLetter(hash(i + beatOf(h, .05 + .4 * v) * 3.77)), q), mix(.008, .125, pow(v, 1.15)), px / PLACE).x * ss(.5, .44, abs(q.x));
+  return mix(paper(v), pal(.28 + .72 * v), s * (.25 + .75 * ss(0., .30, v)));
+}` },
+{ id: "vortex", name: "Vortex", letters: 35, glsl: TYPED + DRAIN + `
+#ifndef MIDDLE
+#define MIDDLE spot(R[8], vec2(min(asp * .35, .6), .30))
+#endif
+vec3 scene(vec2 p) {                    // lines of text going round and down a hole
+  vec2 b = MIDDLE + .10 * M, d = dry - b, q; float h, one, r = length(d); drain(d, floor(mix(150., 42., R[51].y)), q, h, one); vec2 c = under(b + spot1);
+  float v = f(c); v = clamp(v * sweep(c) * shade + rim * .8, 0., 1.) * ss(HOLE * .99, HOLE * 1.06, length(spot1)); float k = hash(vec2(h * 97., beatOf(h, .25 + v)));
+  return typed(letter(q, max(v, .05), k, 0., .036 + .05 * v * v, one), v) + pal(1.) * .7 * gs(r - HOLE, .006 + px) * (.25 + .75 * ss(-.6, 1., dot(d, vec2(-.8, -.6)) / r));
+}` },
+{ id: "woven", name: "Woven", letters: 24, glsl: TYPED + LOOM + `
+vec3 scene(vec2 p) {                    // cloth: the picture decides which of two threads lies on top, as the cards of an old loom did
+  vec2 middle; Thread t = loom(dry, mix(.024, .104, R[51].y), middle); vec2 c = under(middle); float v = f(c); v = clamp(v * sweep(c) * shade + rim * .8, 0., 1.); weave(t, v);
+  vec3 yarn = t.weft > .5 ? pal(.42 + .30 * v) : pal(.10), word = t.weft > .5 ? pal(.74 + .26 * v) : pal(.36 + .10 * t.h);
+  return (yarn * .38 * t.round1 + word * t.ink * (.35 + .75 * t.round1)) * (.25 + t.lamp) * t.body;
+}` },
+{ id: "flock", name: "Flock", letters: 24, glsl: TYPED + `
+float crowd(vec2 c, out float way) { float v = f(c); v = clamp(v * sweep(c) * shade + rim * .8, 0., 1.);
+#ifdef HEADED
+  way = heading;
+#else
+  way = .9 * N(1, c * .9) - .25;
+#endif
+  return v; }
+` + FLOCK + `
+vec3 scene(vec2 p) {                    // loose letters in two flocks, one further off, closest together where the picture is strongest
+  vec3 c = pal(.015 + .07 * ss(-.9, 1.2, p.y));
+  for (int k = 0; k < 2; k++) { float near = float(k); vec2 s; vec4 b = bird(dry, mix(.0085, .040, R[51].y) * mix(1., 1.75, near), near, 0., s); float d = b.x; c = mix(c, pal(.28 + .64 * d + .08 * b.y), s.x * (.25 + .75 * d) * mix(.6, 1., near)); c += pal(.55) * s.y * d * d * .06; }
+  return c;
+}` },
+];                                     // new finishes go last too. letters: how big they start out
 
+const lettered = m => FINISHES.find(f => f.id === m.finish)?.letters;      // finishes made of letters have a size for them
 const KNOBS = [
   { id: "bendy", name: "Bend", min: 0, max: 100, show: v => v + "%" },
   { id: "fine", name: "Detail", min: 0, max: 100, show: v => v + "%" },
   { id: "angle", name: "Angle", min: -180, max: 180, show: v => v + "°" },
   { id: "deep", name: "Shadow", min: 0, max: 100, show: v => v + "%" },
-  { id: "circles", name: "Circles", min: 0, max: 8, only: "field", show: v => v },
+  { id: "circles", name: "Circles", min: 0, max: 8, only: m => m.shape === "field", show: v => v },
+  { id: "letters", name: "Letters", min: 0, max: 100, only: m => !!lettered(m), show: v => v + "%" },
 ];
 
 // ---------- colours, mixed so they never turn grey ----------
@@ -398,13 +488,13 @@ const DYES = [                          // colours that go together, picked by h
   ["Rose", "#08010a", "#4d0a38", "#d81f6c", "#ff8ab8", "#ffe6ee"], ["Blood", "#050001", "#3a0209", "#a10a1c", "#ee3b34", "#ffc9b0"], ["Signal", "#040404", "#1f1f22", "#d11a22", "#e9dccb", "#ffffff"], ["Opera", "#060208", "#4a0d2c", "#1d5f66", "#e0a07a", "#fff1dc"],
   ["Gold", "#050301", "#33200a", "#8f5d16", "#dfa63e", "#fff0c4"], ["Copper", "#060303", "#3a1a12", "#9a4a2a", "#e39a6c", "#ffe9d6"], ["Moss", "#030503", "#16261a", "#47683a", "#a3b56a", "#f3f0d2"], ["Jade", "#010605", "#06322c", "#0d8a70", "#62dcb0", "#ecfff5"],
   ["Aurora", "#020410", "#0d3b52", "#12b08a", "#8d7bff", "#f3e9ff"], ["Violet", "#050210", "#28106a", "#6f35e8", "#b79bff", "#f7f2ff"], ["Dusk", "#070414", "#3a1650", "#b3336f", "#ff8f5a", "#ffe7b8"], ["Neon", "#05020c", "#2b0a6e", "#ff2fa0", "#2fe0ff", "#f4ffff"],
-  ["Acid", "#030402", "#1d2b05", "#6f9a0a", "#cdf23a", "#fbffe0"], ["Mono", "#000000", "#1c1c1c", "#5a5a5a", "#b5b5b5", "#ffffff"], ["Frost", "#dfeaf2", "#b7cfe2", "#7fa3c7", "#c9b8e6", "#ffffff"], ["Sand", "#f3e6d2", "#e6c8a0", "#c98b62", "#edc9a8", "#fffaf0"], ["Blossom", "#ffe6ec", "#ffc2d1", "#f07f9f", "#ffb3a0", "#fffaf7"],
+  ["Acid", "#030402", "#1d2b05", "#6f9a0a", "#cdf23a", "#fbffe0"], ["Mono", "#000000", "#1c1c1c", "#5a5a5a", "#b5b5b5", "#ffffff"], ["Frost", "#dfeaf2", "#b7cfe2", "#7fa3c7", "#c9b8e6", "#ffffff"], ["Sand", "#f3e6d2", "#e6c8a0", "#c98b62", "#edc9a8", "#fffaf0"], ["Vellum", "#f4ecdd", "#d3c6ae", "#6f7fa3", "#1d2f63", "#c8371f"], ["Tweed", "#05040f", "#1f3f86", "#a81a3c", "#f0606c", "#ffe9d0"], ["Bile", "#020504", "#0a3026", "#2f7a3f", "#a9cf33", "#fffbe2"], ["Blossom", "#ffe6ec", "#ffc2d1", "#f07f9f", "#ffb3a0", "#fffaf7"],
 ].map(([name, ...colours]) => ({ name, colours }));
 
 // ---------- names ----------
 const WORDS = [["Ember","Cinder","Poppy","Garnet","Flare","Coral","Rust","Blush","Scarlet"],["Amber","Saffron","Dune","Honey","Solar","Copper","Marigold","Glint","Sienna"],["Moss","Fern","Lime","Meadow","Verde","Sprout","Clover","Olive","Canopy"],["Jade","Lagoon","Mint","Reef","Kelp","Fjord","Spruce","Tidal","Glacier"],["Abyss","Cobalt","Azure","Drift","Sonar","Marina","Glaze","Zephyr","Deep"],["Dusk","Iris","Nebula","Violet","Indigo","Orbit","Twilight","Quasar","Lilac"],["Orchid","Peony","Magenta","Neon","Fuchsia","Velour","Bloom","Rosé","Plum"]];
 const SAY = { flow: "drifting", swirl: "wound up", wave: "on a swell", mirror: "in a kaleidoscope", orbs: "through glass orbs", tunnel: "down a tunnel", reeds: "behind reeded glass" };
-const FEEL = { glow: "Glowing", satin: "Satin", chrome: "Chrome", velvet: "Velvet", prism: "Split", lines: "Fine-lined", dots: "Dotted" };
+const FEEL = { glow: "Glowing", satin: "Satin", chrome: "Chrome", velvet: "Velvet", prism: "Split", lines: "Fine-lined", dots: "Dotted", ascii: "Typed", alien: "Untranslated", mosaic: "Encoded", type: "Printed", vortex: "Swallowed", woven: "Woven", flock: "Scattered" };
 
 // ---------- recipes ----------
 let lately = [];
@@ -418,12 +508,24 @@ const PLAIN = {                          // picked by hand, these start out like
   umber: [{ bend: "flow", finish: "glow", bendy: 0, fine: 56, angle: -27, deep: 0 }, ["#050504", "#1d4a38", "#8c1a14", "#d08c33", "#ead9b4"]],
   tempest: [{ bend: "flow", finish: "glow", bendy: 0, fine: 46, angle: 0, deep: 0 }, ["#040404", "#2f2c25", "#7f7764", "#c2b89e", "#f3ead4"]],
   cinder: [{ bend: "flow", finish: "glow", bendy: 0, fine: 58, angle: 0, deep: 0 }, ["#040303", "#3b3331", "#a83208", "#ff8434", "#ffe0ac"]],
-};
-const basic = (shape, on) => PLAIN[shape] ? { ...PLAIN[shape][0], ...on === shape && { colours: PLAIN[shape][1] } } : {};
+  parasite: [{ bend: "flow", finish: "alien", bendy: 0, fine: 48, angle: 0, deep: 0, letters: 26 }, ["#020504", "#0a3026", "#2f7a3f", "#a9cf33", "#fffbe2"]],
+  undertow: [{ bend: "flow", finish: "vortex", bendy: 0, fine: 35, angle: 0, deep: 0, letters: 61 }, ["#050201", "#4a1608", "#b8480f", "#ffa040", "#fff8ea"]],
+  pages: [{ bend: "flow", finish: "type", bendy: 0, fine: 31, angle: 21, deep: 0, letters: 34 }, ["#f4ecdd", "#d3c6ae", "#6f7fa3", "#1d2f63", "#c8371f"]],
+  murmur: [{ bend: "flow", finish: "flock", bendy: 0, fine: 35, angle: 0, deep: 0, letters: 25 }, ["#0b0716", "#3a1444", "#a8385c", "#ff9066", "#fff0dc"]],
+}, STYLED = {                            // the same for a finish, when it is what somebody starts with. The last one is the preset its colours come from
+  alien: [{ shape: "parasite", ...PLAIN.parasite[0] }, PLAIN.parasite[1], "host"],
+  ascii: [{ shape: "parasite", ...PLAIN.parasite[0] }, PLAIN.parasite[1], "host"],
+  vortex: [{ shape: "undertow", ...PLAIN.undertow[0] }, PLAIN.undertow[1], "undertow"],
+  type: [{ shape: "pages", ...PLAIN.pages[0] }, PLAIN.pages[1], "vellum"],
+  mosaic: [{ shape: "smoke", bend: "flow", bendy: 15, fine: 40, angle: 0, deep: 0, letters: 22 }, ["#03030a", "#1c1660", "#3f4fe0", "#8cc4ff", "#fbffff"], "cipher"],
+  woven: [{ shape: "folds", bend: "flow", bendy: 20, fine: 40, angle: 55, deep: 0, letters: 24 }, ["#05040f", "#1f3f86", "#a81a3c", "#f0606c", "#ffe9d0"], "loom"],
+  flock: [{ shape: "murmur", ...PLAIN.murmur[0] }, PLAIN.murmur[1], "murmur"],
+}, NAMES = { parasite: "host", pages: "vellum" };      // presets that are called something else than their shape
+const basic = ({ shape, finish }, on) => PLAIN[shape] ? { ...PLAIN[shape][0], ...on === (NAMES[shape] || shape) && { colours: PLAIN[shape][1] } } : STYLED[finish]?.[2] === on ? { ...STYLED[finish][0], colours: STYLED[finish][1] } : {};
 function roll() {
   const q = Math.random, pick = l => l[Math.floor(q() * l.length)], r = (a, b) => Math.round(a + (b - a) * q());
   let shape; do shape = pick(SHAPES).id; while (lately.includes(shape)); lately = [shape, ...lately].slice(0, 5);
-  const finish = q() < .8 ? pick(["glow", "satin", "satin", "chrome", "velvet", "prism"]) : pick(["lines", "dots"]), colours = q() < .3 ? [...pick(DYES).colours] : palette(q, roll.hue); roll.hue = hueOf(colours[2]);
+  const finish = q() < .16 ? pick(["ascii", "ascii", "alien", "mosaic", "mosaic", "type", "vortex", "woven", "woven", "flock"]) : q() < .8 ? pick(["glow", "satin", "satin", "chrome", "velvet", "prism"]) : pick(["lines", "dots"]), colours = q() < .3 ? [...pick(DYES).colours] : palette(q, roll.hue); roll.hue = hueOf(colours[2]);
   if (shape === "threads") return { ...{ shape, bend: pick(["flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism"]) }, ...rest(colours) };
   if (shape === "silk") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs", "tunnel", "reeds"]), finish: pick(["glow", "glow", "satin", "chrome", "velvet", "prism"]) }, ...rest(colours) };
   if (shape === "field") return { ...{ shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "glow", "satin", "satin", "velvet", "prism", "lines", "dots"]) }, ...rest(colours) };
@@ -433,6 +535,9 @@ function roll() {
   if (shape === "umber") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "swirl", "wave", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "prism"]), ...rest(dark(colours)), bendy: r(0, 60), fine: r(15, 90), deep: r(0, 30) };
   if (shape === "tempest") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "prism", "satin", "velvet", "dots"]), ...rest(dark(colours)), bendy: r(0, 45), fine: r(15, 90), deep: r(0, 25) };
   if (shape === "cinder") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "orbs"]), finish: pick(["glow", "glow", "glow", "glow", "prism", "satin", "velvet"]), ...rest(dark(colours)), bendy: r(0, 55), fine: r(15, 90), deep: r(0, 25) };
+  if (shape === "murmur") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave"]), finish: pick(["flock", "flock", "flock", "ascii", "mosaic", "glow", "prism", "woven"]), ...rest(dark(colours)), bendy: r(0, 45), fine: r(10, 90), deep: r(0, 20) };
+  if (shape === "parasite") return { shape, bend: pick(["flow", "flow", "flow", "swirl", "wave", "orbs"]), finish: pick(["alien", "alien", "ascii", "ascii", "mosaic", "vortex", "type", "glow"]), ...rest(dark(colours)), bendy: r(0, 45), fine: r(15, 90), deep: r(0, 20) };
+  if (shape === "undertow") return { shape, bend: pick(["flow", "flow", "flow", "wave"]), finish: pick(["vortex", "vortex", "vortex", "ascii", "alien", "mosaic", "glow", "prism"]), ...rest(dark(colours)), bendy: r(0, 30), fine: r(10, 85), deep: r(0, 20) };
   if (shape === "eclipse") {               // needs a dark sky, and its light inside the picture
     let c = colours; while (lab(c[0])[0] > .4) c = palette(q, roll.hue); roll.hue = hueOf(c[2]);
     return { shape, bend: pick(["flow", "flow", "swirl", "wave", "mirror", "orbs"]), finish: pick(["glow", "glow", "prism", "velvet", "lines", "lines", "dots"]), ...rest(dark(colours)), bendy: r(5, 40), fine: r(25, 80), deep: r(0, 30) };
@@ -443,23 +548,24 @@ function roll() {
 }
 const PARTS = { shape: SHAPES, bend: BENDS, finish: FINISHES };
 const b36 = (n, w) => Math.round(n).toString(36).padStart(w, "0");
-const codeOf = m => "m" + Object.keys(PARTS).map(k => b36(PARTS[k].findIndex(p => p.id === m[k]), 1)).join("") + b36(m.word, 1) + b36(m.seed, 5) + b36(m.bendy, 2) + b36(m.fine, 2) + b36(m.angle + 180, 2) + b36(m.deep, 2) + m.colours.map(c => c.slice(1)).join("") + (m.shape === "field" && m.circles !== born(m) ? m.circles : "");
+const codeOf = m => "m" + Object.keys(PARTS).map(k => b36(PARTS[k].findIndex(p => p.id === m[k]), 1)).join("") + b36(m.word, 1) + b36(m.seed, 5) + b36(m.bendy, 2) + b36(m.fine, 2) + b36(m.angle + 180, 2) + b36(m.deep, 2) + m.colours.map(c => c.slice(1)).join("") + (m.shape === "field" && m.circles !== born(m) ? m.circles : "") + (lettered(m) ? "l" + b36(m.letters, 2) : "");
 function readCode(s) {
-  if (!/^m[0-9a-z]{17}[0-9a-f]{30}[0-8]?$/.test(s || "")) return null;
+  if (!/^m[0-9a-z]{17}[0-9a-f]{30}[0-8]?(l[0-9a-z]{2})?$/.test(s || "")) return null;
   const n = (a, w) => parseInt(s.substr(a, w), 36), m = {}; let i = 1;
   for (const k in PARTS) { const p = PARTS[k][n(i++, 1)]; if (!p) return null; m[k] = p.id; }
   m.word = n(4, 1) % 9; m.seed = n(5, 5); m.bendy = Math.min(100, n(10, 2)); m.fine = Math.min(100, n(12, 2)); m.angle = Math.min(180, n(14, 2) - 180); m.deep = Math.min(100, n(16, 2));
-  m.colours = [0, 1, 2, 3, 4].map(k => "#" + s.substr(18 + k * 6, 6)); if (s[48]) m.circles = +s[48]; return m;
+  m.colours = [0, 1, 2, 3, 4].map(k => "#" + s.substr(18 + k * 6, 6)); const end = s.slice(48).split("l"); if (end[0]) m.circles = +end[0]; if (end[1]) m.letters = Math.min(100, parseInt(end[1], 36)); return m;
 }
 function born(m) { const q = chance(m.seed * 7919 + 77 * 131 + 5), r = Array.from({ length: 112 }, q); return 2 + (r[107] > .45) + (r[111] > .45); }      // how many circles this seed has by itself, so links without a number keep theirs
-const amounts = (R, m) => { R.set([m.bendy / 100, m.fine / 100, m.angle, m.deep / 100]); R[204] = m.circles ?? 0; };
+const amounts = (R, m) => { R.set([m.bendy / 100, m.fine / 100, m.angle, m.deep / 100]); R[204] = m.circles ?? 0; R[205] = (m.letters ?? 25) / 100; };
 function dress(m) {                      // from a recipe to something the page can draw
   if (m.shape === "field") m.circles ??= born(m);
+  if (lettered(m)) m.letters ??= lettered(m);
   const [a, b, c] = Object.keys(PARTS).map(k => PARTS[k].find(p => p.id === m[k])), s = { made: m, key: `${a.id}.${b.id}.${c.id}`, glsl: (b.id === "mirror" ? "#define MIRRORED\n" : "") + (b.id === "reeds" ? "#define REEDED\n" : "") + (c.id === "chrome" || c.id === "lines" ? "#define RAISED\n" : "") + `#define ${c.id.toUpperCase()}\n` + MAKER + a.glsl + "\n" + b.glsl + SEEN + c.glsl, noise: [1.1, 1.7, 2.6, .8], smooth: .02, at: [0, 0], grain: .022, data: r => Array.from({ length: 208 }, () => r(0, 1)) };
   tint(s); s.text = `${FEEL[c.id]} ${a.name.toLowerCase()} ${SAY[b.id]}`; return s;
 }
 function tint(s) {
   const m = s.made, best = m.colours.map(c => [vivid(c), c]).sort((x, y) => y[0] - x[0])[0][1], [L, x, y] = lab(best);
   s.stops = ramp(m.colours); s.accent = unlab([Math.min(.82, Math.max(.62, L)), x, y]); s.id = codeOf(m);
-  s.pale = m.colours.reduce((t, c) => t + lab(c)[0], 0) / 5 > .7; const h = hueOf(best); s.name = WORDS[h < 12 ? 6 : h < 45 ? 0 : h < 115 ? 1 : h < 165 ? 2 : h < 220 ? 3 : h < 268 ? 4 : h < 315 ? 5 : 6][m.word];
+  s.pale = lab(m.colours[0])[0] > .7; const h = hueOf(best); s.name = WORDS[h < 12 ? 6 : h < 45 ? 0 : h < 115 ? 1 : h < 165 ? 2 : h < 220 ? 3 : h < 268 ? 4 : h < 315 ? 5 : 6][m.word];
 }

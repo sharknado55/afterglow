@@ -39,6 +39,16 @@ float Nd(int k, vec2 p, vec2 d) {      // the same noise while it drifts by d
 }
 float N(int k, vec2 p) { return Nd(k, p, vec2(0.)); }
 vec2 ax(vec2 p, float deg) { float a = radians(deg), c = cos(a), s = sin(a); return vec2(p.x * c + p.y * s, -p.x * s + p.y * c); }
+vec2 dry;                              // where a pixel is before the water moves the picture, for things that stay put
+vec2 push(vec2 p) {                     // what the water does to a point of the screen
+  p -= texture(F, vec2(p.x / asp * .5 + .5, .5 - p.y * .5)).xy * liquid;
+  for (int i = 0; i < 4; i++) {        // rings running out from a tap
+    if (rip[i].w < .004) continue;
+    vec2 q = p - rip[i].xy; float r = length(q) + 1e-4, w = r - rip[i].z;
+    p -= q / r * rip[i].w * exp(-w * w * 40.) * sin(w * 20.) * .11 * liquid;
+  }
+  return p;
+}
 vec3 pal(float t) { return pow(textureLod(L, vec2(clamp(t, 0., 1.) * .999 + .0005, .5), 0.).rgb, vec3(2.2)); }
 `;
 
@@ -56,24 +66,21 @@ vec3 see(vec2 at01) {                 // the picture at one point of the canvas
   vec2 u = tile.xy + at01 * tile.zw;
   vec2 p = vec2((u.x * 2. - 1.) * asp, 1. - 2. * u.y);
   if (flip > .5) p.y = 2. * u.y - 1.;
-  vec2 f = vec2(p.x / asp * .5 + .5, .5 - p.y * .5);
-  p -= texture(F, f).xy * liquid;
-  for (int i = 0; i < 4; i++) {        // rings running out from a tap
-    if (rip[i].w < .004) continue;
-    vec2 q = p - rip[i].xy; float r = length(q) + 1e-4, w = r - rip[i].z;
-    p -= q / r * rip[i].w * exp(-w * w * 40.) * sin(w * 20.) * .11 * liquid;
-  }
+  dry = p; p = push(p);
   if (abs(twist) > .001) {             // a wallpaper arriving or leaving winds up around the tap
     vec2 q = p - org; float r = length(q), a = twist * 1.5 * exp(-r * r * .7), c = cos(a), s = sin(a);
-    p = org + mat2(c, s, -s, c) * q * (1. + .35 * twist);
+    p = org + mat2(c, s, -s, c) * q * (1. + .35 * twist); dry = org + mat2(c, s, -s, c) * (dry - org) * (1. + .35 * twist);
   }
-  p = p / zoom + M * .03 + at;
+  p = p / zoom + M * .03 + at; dry = dry / zoom + M * .03 + at;
   vec3 c = clamp(scene(p), 0., 1.);
   return turn(c, hue);
 }
 uniform sampler2D P; uniform float aa;
 void main() {                          // aa: how many looks a pixel on an edge gets, or 0. P is then the picture as it was drawn with one look each
   int n = 1; vec2 dot1 = vec2(0.);
+#ifdef LETTERED
+  if (aa > .5) { o = vec4(texelFetch(P, ivec2(gl_FragCoord.xy), 0).rgb, 1.); return; }      // letters come with smooth edges, and nearly every pixel of them is one
+#endif
   if (aa > .5) {
     ivec2 i = ivec2(gl_FragCoord.xy), e = textureSize(P, 0) - 1; vec3 c = texelFetch(P, i, 0).rgb, d = vec3(0.);      // an edge is a sudden step; a soft slope has the same step on both sides and is left alone
     for (int k = 0; k < 2; k++) { ivec2 q = ivec2(1 - k, k); d = max(d, abs(texelFetch(P, min(i + q, e), 0).rgb + texelFetch(P, max(i - q, ivec2(0)), 0).rgb - 2. * c)); }
@@ -421,6 +428,175 @@ vec3 cinder(vec2 q, vec2 l, float room, out vec3 paper) {      // the fire, and 
   vec3 c = vec3(.85, .17, .025) * hot2 * flick * (.050 * exp(-above2 * 7.) + .16 * exp(-above2 * 26.)) * (.8 + .3 * fibre) * SPILL + vec3(.75, .10, .012) * hot * flick * .10 * exp(-own2 * 20.);      // but for the glow of its edge
   float line = gs(own, .0042 + w) * (.12 + .88 * coal), line2 = gs(above, .0042 + w) * (.12 + .88 * coal);
   return c + (vec3(1.5, .34, .045) * line + vec3(1.1, .75, .30) * gs(own, .0018 + w) * hot * hot) * hot * flick + (vec3(1.5, .34, .045) * line2 + vec3(1.1, .75, .30) * gs(above, .0018 + w) * hot2 * hot2) * hot2 * flick;
+}
+`;
+
+// ---------- letters. Each sign is a few strokes between 15 points, three across and five down, so it stays sharp at any size ----------
+// They go from little ink to much. A letter as heavy as n of 10 is picked from those that start at FROM[n]; the last 21 are whole letters.
+const SIGNS = "dd,44 aa,11 44,68,ad,9b,68 4a,56 6b,38 89,35 9b,0d d2,02 2d,02 1d,0e 2c,07 27 7d,0c ce,02 2c ce,0c 26 6e,0c 2e 68,c0 0e e2,c1 1e 9b,02 0c 68 ce,c0 07 72 2e,0c c7 7e e2,02 2e ec c0,02 2e ec c0 c2,0c 02 68,0c 02 28 86 6e,02 06 68 8e ec,1d,0c ce e2".split(","), FROM = [0, 1, 3, 6, 9, 13, 17, 20, 22, 24, 26], WHOLE = 10;
+const packed = s => { const n = [0, 0]; s.split(" ").forEach((k, i) => { n[i >> 2] |= (parseInt(k[0], 16) | parseInt(k[1], 16) << 4) << (i % 4) * 8; }); return `uvec2(${n.map(x => (x >>> 0) + "u")})`; };
+const LETTERS = `
+#ifndef LETTERED
+#define LETTERED
+uvec2 signAt(int n) { switch (n) { ${SIGNS.map((s, i) => `case ${i}: return ${packed(s)};`).join(" ")} } return uvec2(0u); }      // a list would be slow: some graphics cards copy all of it for every pixel
+uvec2 anyLetter(float h) { return signAt(${WHOLE} + int(h * ${(SIGNS.length - WHOLE - .01).toFixed(2)})); }
+uvec2 signFor(float v, float h) { float n = clamp(floor(v * 10.5), 0., 9.); vec2 f = ${FROM.slice(0, 9).map((f, i) => `n < ${i + 1}. ? vec2(${f}., ${FROM[i + 1] - f}.) : `).join("")}vec2(${FROM[9]}., ${FROM[10] - FROM[9]}.); return signAt(int(f.x + h * f.y * .999)); }
+const float LINE = 1.75;                // how much higher than wide the place of one letter is
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float seg(vec2 q, vec2 a, vec2 b) { vec2 d = b - a, e = q - a; return length(e - d * clamp(dot(e, d) / max(dot(d, d), 1e-5), 0., 1.)); }
+vec2 knot(uint n) { return vec2(float(n % 3u) - 1., float(n / 3u) - 2.) * vec2(.28, .29); }
+float stroke(uvec2 g, vec2 q) {         // how far it is to the nearest stroke of a sign
+  float d = 9.; for (int i = 0; i < 6; i++) { uint s = ((i < 4 ? g.x : g.y) >> uint(i % 4 * 8)) & 255u; if (s == 0u) break; d = min(d, seg(q, knot(s & 15u), knot(s >> 4))); }
+  return d;
+}
+float rune(float h, float much, vec2 q) {      // nobody's alphabet: grown from a number, the same on both sides, joints rounded
+  q.x = abs(q.x); float d = 9., n = 2. + floor(much * 2.99); vec2 a = vec2(0., (floor(fract(h * 7.13) * 3.) - 1.) * .29);
+  for (float i = 0.; i < n; i++) {
+    float r = fract(h * (31.7 + i * 17.3) + i * .37), t = fract(r * 13.7); vec2 b = vec2((floor(r * 2.99)) * .16, (floor(t * 4.99) - 2.) * .27); if (distance(a, b) < .1) b.y = a.y > 0. ? a.y - .40 : a.y + .40;
+    float e = seg(q, a, b), k = clamp(.5 + .5 * (d - e) / .09, 0., 1.); d = mix(d, e, k) - .09 * k * (1. - k); a = b;
+  }
+  if (fract(h * 91.3) > .55) d = min(d, abs(length(q - vec2(0., (fract(h * 53.1) - .5) * .5)) - .11));
+  return d;
+}
+float beatOf(float h, float speed) { return floor(mod(run(speed, 16.) + h * 16., 16.)); }      // a count from 0 to 15, out of step from letter to letter
+vec2 ink(float d, float w, float one) { // the stroke itself, and its glow. one: how big a pixel is in the letter's own measure
+  float a = max(one * .8, .012); return vec2(ss(w + a, w - a, d) * min(1., w / (one * .6)), exp(-max(d - w, 0.) * 8.));
+}
+float inside(vec2 q) { return ss(.5, .34, abs(q.x)) * ss(.5, .38, abs(q.y) / LINE); }      // nothing may reach over the edge of its own place
+vec2 under(vec2 c) { vec2 s = (c - M * .03 - at) * zoom; return c + (push(s) - s) / zoom; }      // the picture flows under the letters, which stay where they are
+vec2 letter(vec2 q, float v, float h, float alien, float w, float one) {      // one letter, as heavy as v is bright
+  if (v < .035) return vec2(0.); 
+  float d = alien > .5 ? rune(h, v, q) : stroke(signFor(v, h), q); return ink(d, w, one) * inside(q);
+}
+#endif
+`;
+const HOST = LETTERS + `
+#ifdef MADE
+#define TURNS mix(1.6, 3.6, FINE)
+#define MANY (14. + floor(R[6].x * 22.))
+#define ODD R[6].y * 50.
+#define TOUCH ax(hand.xy, R[0].z)
+#if defined(ASCII) || defined(ALIEN)
+#define THICK mix(.0025, .0130, R[51].y)
+#else
+#define THICK 0.
+#endif
+#else
+#define TURNS 2.55
+#define MANY 26.
+#define ODD 3.
+#define TOUCH hand.xy
+#define THICK .0055                       // so a feeler is never thinner than a letter
+#endif
+vec4 four(float n) { vec4 q = fract(n * vec4(.1031, .1030, .0973, .1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+float wrap(float a) { return a - TAU * floor(a / TAU + .5); }
+float sick, blood;                     // how far a place is taken over, and how much of what runs through it is red
+float host(vec2 p, vec2 b) {           // something lies curled up at b, breathes, and feels its way outwards
+  float fit = clamp(asp * 1.25, .55, 1.); vec2 d = (p - b) / fit, h = (TOUCH - b) / fit; d += .035 * vec2(N(0, d * 1.3), N(0, d.yx * 1.3 + 4.)) * (1. + .25 * sin(go(.62))); d *= 1. - .04 * sin(go(.62)) - .10 * hand.w;
+  float r = length(d) + 1e-4, a = atan(d.y, d.x), a1 = a < 0. ? a + TAU : a, hr = length(h) + .05, ha = atan(h.y, h.x), v = 0., near = 0.; blood = 0.;
+  float last = TURNS * TAU, per = .54 / TURNS, c0 = .07, outer = c0;
+  for (float n = 0.; n < 5.; n++) {     // the body, turn by turn
+    float t = a1 + n * TAU; if (t > last) break; float rs = c0 + per * t / TAU, far = t / last; if (far < .93) outer = rs;
+    float w = per * .47 * ss(-.02, .10, far) * pow(max(1. - ss(.55, 1.04, far), 0.), .8), long1 = c0 * t + per / TAU * t * t * .5, x = (r - rs) / max(w, 1e-4); near = max(near, ss(w + .07, w, abs(r - rs)));
+    if (abs(x) > 1.) continue; float ring = abs(fract(long1 / .075 - run(.35, 1.) - .12 * x * x) - .5) * 2., gulp = pow(.5 + .5 * sin(long1 * 4.2 - go(1.25)), 6.), z = sqrt(1. - x * x);
+    float lit = max(dot(vec3(d / r * x, z), vec3(-.45, -.62, .64)), 0.), tone = (.14 + .74 * lit * lit + .24 * pow(z, 3.)) * (.30 + .70 * ss(.04, .55, ring)) * (.72 + .28 * far) + .42 * gulp * z;
+    v = max(v, tone); blood = max(blood, gulp * z * .95);
+  }
+  if (r > outer - .02 && r < outer + 1.5 + hand.z) {                // feelers
+    float step1 = TAU / MANY, i0 = floor(a / step1);
+    for (float k = -2.; k < 3.; k++) {
+      float i = mod(i0 + k + MANY, MANY); vec4 o = four(i + ODD);
+      float base = (i + .8 * (o.x - .5)) * step1, e = r - outer + .02, long2 = mix(.08, 1.25, o.y * o.y) * (1. + .10 * sin(go(.45) + o.w * TAU)), hunt = hand.z * ss(.10, .75, exp(-pow(wrap(ha - base) / .65, 2.)) * ss(3.2, 1.3, hr)) * step(outer, hr);
+      long2 = mix(long2, max(hr - outer, .1) * (.72 + .30 * o.z), hunt); if (e > long2) continue;
+      float f1 = 3. + 4. * o.z, s1 = e * f1 - go(.62) + o.w * TAU, loose = ss(0., .5, e), th = base + loose * .30 * sin(s1); th += hunt * wrap(ha + .10 * (o.x - .5) - th) * ss(0., max(hr - outer, .1), e);
+      float slope = r * loose * .30 * f1 * cos(s1) * (1. - hunt), left = 1. - e / long2, w = (.006 + .017 * o.w) * (.25 + .75 * left) + .012 * exp(-e * 14.) + THICK, away = abs(wrap(a - th)) * r / sqrt(1. + slope * slope);
+      float pulse = pow(.5 + .5 * sin(e * 11. + go(1.57) + o.z * TAU), 8.); v = max(v, ss(w + .007, w - .003, away) * (.34 + .30 * left + .40 * pulse)); blood = max(blood, ss(w + .007, 0., away) * pulse * .5 * exp(-e * 2.)); near = max(near, ss(.035 + .05 * left, .0, away - w) * ss(0., .08, long2 - e));
+    }
+  }
+  sick = near; return min(v, 1.);
+}
+`;
+const DRAIN = `
+#ifndef DRAINED
+#define DRAINED
+#ifdef MADE
+#define HOLE mix(.12, .26, R[7].x)
+#else
+#define HOLE .20
+#endif
+vec2 spot1;                            // the middle of the letter a pixel belongs to
+void drain(vec2 d, float many, out vec2 q, out float h, out float one) {      // lines of text around a middle. They shrink as they get closer to it, so every letter keeps its shape
+  float r = length(d) + 1e-4, a = atan(d.x, -d.y), step1 = TAU / many, row = log(r / HOLE) / (step1 * LINE) + run(.55, 8.), j = floor(row), own = hash(vec2(mod(j, 8.), 4.));
+  float turn1 = go(.31) + own * TAU, u = (a + turn1) / step1, i = floor(u); q = vec2(u - i - .5, -(row - j - .5) * LINE); h = hash(vec2(mod(i, many), mod(j, 8.) + 9.));
+  float R1 = HOLE * exp((j + .5 - run(.55, 8.)) * step1 * LINE), A = (i + .5) * step1 - turn1; spot1 = R1 * vec2(sin(A), -cos(A)); one = px / (r * step1);
+}
+#endif
+`, PULL = LETTERS + DRAIN + `
+#ifdef MADE
+#define WINDS (1. + floor(R[7].y * 3.99))
+#define TIGHT mix(2., 6., FINE)
+#else
+#define WINDS 2.
+#define TIGHT 3.4
+#endif
+float pull(vec2 d) {                   // light going round and in
+  float r = length(d) + 1e-4, a = atan(d.y, d.x), x = log(r / HOLE), n = N(0, d * .8);
+  float arm = .5 + .5 * sin(WINDS * a + TIGHT * x + go(.62) + 1.1 * n), arm2 = .5 + .5 * sin((WINDS + 1.) * a + 1.53 * TIGHT * x + go(.94) + 1.6 * N(1, d * .6)), side = .62 + .38 * dot(d / r, vec2(-.8, -.6));
+  return ss(-.02, .10, x) * clamp(exp(-x * .85) * (.30 + .95 * arm * arm) * side * 1.25 + .34 * pow(arm2, 3.) * side * exp(-x * .35) + .45 * exp(-x * 9.), 0., 1.);
+}
+`;
+const PAGES = `
+#ifdef MADE
+#define CLOSE mix(.8, 3.2, FINE)
+#else
+#define CLOSE 1.55
+#endif
+vec2 pages(vec2 q) {                    // how dark it is in the folds of a page, and how close to an edge
+  float u = q.y * CLOSE + .42 * N(0, q * .75) + .34 * sin(1.25 * q.x + go(.31)) + .10 * sin(3.1 * q.x - go(.62)), j = floor(u), f = u - j, l = .5 + .5 * sin(1.5 * q.x + j * 2.1 + go(.45) + N(1, q * .6));
+  return vec2(pow(1. - f, 2.4) * (.45 + .70 * l) + .30 * pow(f, 7.) * (1. - l), exp(-f * 5.) * l);
+}
+`;
+const LOOM = `
+#ifndef WOVEN1
+#define WOVEN1
+struct Thread { float weft, body, round1, ink, h, lamp; vec2 f, q, i; float one; };
+Thread loom(vec2 p, float w, out vec2 middle) {      // two sets of threads, and the crossing a pixel belongs to
+  Thread t; vec2 u = vec2(.42, .91); float a = 3.1 * dot(p, u) + 1.1 * N(0, p * .75 + 4.) + .5 * sin(1.1 * p.x - .6 * p.y + go(.31));      // the cloth hangs in soft folds
+  float lit = .5 + .5 * cos(a + .7); t.lamp = .16 + 1.05 * pow(lit, 1.8) + .55 * pow(lit, 16.); vec2 q = p + u * .085 * sin(a) + .03 * vec2(N(1, p * .8), N(1, p.yx * .8 + 3.)); q = ax(q, 9.) / w; t.q = q; t.i = floor(q); t.f = q - t.i - .5; t.one = px / w; middle = ax((t.i + .5) * w, -9.); return t;
+}
+void weave(inout Thread t, float v) {   // which thread lies on top here, and the letters running along it
+  const float L = .44; float turn1 = (mod(t.i.x + 2. * t.i.y, 5.) + .5) / 5.; t.weft = step(turn1, v * 1.1 - .05); bool flat1 = t.weft > .5;
+  float line = flat1 ? t.i.y : t.i.x + 71., own = hash(vec2(line, 5.)), along = flat1 ? t.q.x : t.q.y, across = flat1 ? t.f.y : -t.f.x, step1 = flat1 ? t.f.x : t.f.y;
+  float u = along / L + (own > .5 ? 1. : -1.) * run(.8, 32.) + own * 32., n = floor(u), a = max(t.one * 1.2, .02); t.h = hash(vec2(mod(n, 32.), line));
+  t.body = ss(.47 + a, .47 - a, abs(across)); t.round1 = sqrt(max(1. - across * across * 3.6, 0.)) * (.62 + .38 * cos(3.14159 * step1));
+  vec2 g = vec2(u - n - .5, across / L); t.ink = t.h < .10 ? 0. : ink(stroke(anyLetter(fract(t.h * 7.7)), g), .055, t.one / L).x * inside(g);
+}
+#endif
+`;
+const CROWD = `
+#ifdef MADE
+#define TAUT mix(.75, 1.9, FINE)
+#define ODDS (TAU * R[5])
+#define HAWK ax(hand.xy, R[0].z)
+#else
+#define TAUT 1.15
+#define ODDS vec4(0., 1., 1.1, 2.4)
+#define HAWK hand.xy
+#endif
+float crowd(vec2 p, out float way) {    // how close they fly, and which way
+  vec2 d = p - HAWK; float r = length(d) + 1e-3, scare = hand.z * (.26 + .14 * hand.w); p -= d / r * scare * exp(-r * r / (scare * scare * 2.2 + 1e-4)) * 1.25; float gone = 1. - ss(1.15, .55, r / max(scare, 1e-3)) * hand.z;      // the pointer is a hawk
+  vec2 q = ax(p, -16.) * 1.05; for (int i = 1; i < 4; i++) { float k = float(i); q += .36 / k * sin(k * 1.7 * q.yx + vec2(go(.31) + k, 2. * k - go(.31))); }
+  float mid = .34 * sin(TAUT * q.x + go(.31) + ODDS.x) + .09 * sin(3.1 * q.x - go(.62)), slope = .34 * TAUT * cos(TAUT * q.x + go(.31) + ODDS.x), thick = .44 + .20 * sin(1.25 * q.x - go(.31) + ODDS.y) + .08 * sin(2.7 * q.x + go(.62)), e = (q.y - mid) / thick, x = abs(e);
+  float body = ss(1.12, .70, x), fold1 = gs(e - .72 * sin(2.3 * q.x - go(.62)), .15), fold2 = gs(e + .78 * sin(1.7 * q.x + go(.31) + ODDS.z), .11), fold3 = gs(e - .88 * sin(3.1 * q.x + go(.31) + ODDS.w), .07), wave = .5 + .5 * sin(4.2 * q.x + 2. * q.y - go(1.25));      // it folds over itself like a sheet, and is thickest along the folds
+  way = atan(slope, 1.) - radians(16.) + .55 * N(1, p * 1.2) + scare * 2.2 * exp(-r * 3.) * sign(d.y + .001);
+  return gone * (body * (.20 + .10 * wave) + ss(1.3, .9, x) * (.66 * fold1 * (.45 + .55 * wave) + .55 * fold2 * (1. - .5 * wave) + .42 * fold3) + .09 * exp(-e * e * .35));
+}
+`, FLOCK = `
+vec4 bird(vec2 p, float w, float layer, float turnA, out vec2 s) {      // one letter in the flock: each keeps its own place, a little off the line
+  vec2 m = vec2(run(mix(.035, .060, layer), w * 32.), 0.), g = (p + m) / w + 3.7 * layer, i = floor(g), f = g - i - .5, h = vec2(hash(vec2(mod(i.x, 32.), i.y) + 17. * layer), hash(vec2(mod(i.x, 32.), i.y) + 51. + 9. * layer));
+  vec2 off = (h - .5) * .34 + .07 * sin(vec2(go(1.25), go(.94)) + h * TAU), c = under((i + .5 - 3.7 * layer) * w - m); float way, d = clamp(crowd(c, way), 0., 1.); s = vec2(0.);
+  if (d > .05 + .50 * h.y * h.x + .10 * h.x) { float size = mix(.36, .62, d) * (.8 + .4 * h.y); vec2 q = (f - off) / size; q = ax(q, degrees(way) + 26. * (h.x - .5)); s = ink(stroke(anyLetter(h.x), q), .05 + .05 * d, px / (w * size)) * ss(.5, .40, abs(f.x)) * ss(.5, .40, abs(f.y)); }
+  return vec4(d, h, way);
 }
 `;
 
@@ -934,5 +1110,63 @@ vec3 scene(vec2 p) {
   stops: [[0,"#040303"],[.3,"#1b1512"],[.55,"#7a1f08"],[.8,"#ff6a1e"],[1,"#ffd9a0"]], glsl: CINDER + `
 vec3 scene(vec2 p) {
   vec3 paper, fire = cinder(p, normalize(vec2(-.6 + .4 * M.x, -.8 - .3 * M.y)), .12 + 1.05 * exp(-dot(p - vec2(-.35, -.35), p - vec2(-.35, -.35)) * .6), paper); return 1. - exp(-(paper + fire) * 1.6);
+}` },
+{ id: "host", name: "Host", text: "Something alive, and it can feel you", accent: "#b6e03a", grain: .010, noise: [1.1, 2.3], smooth: .02, at: [0, 0],
+  stops: [[0,"#020504"],[.22,"#06251f"],[.45,"#1c6b45"],[.68,"#93c42c"],[.86,"#e6f08a"],[1,"#fffbe2"]], glsl: HOST + `
+vec3 scene(vec2 p) {
+  const float w = .0180, tall = 1.36; vec2 size = vec2(w, w * tall), g = dry / size, i = floor(g), q = (g - i - .5) * vec2(1., tall), c = under((i + .5) * size); float h = hash(i), one = px / w;
+  vec2 b = vec2(min(asp * .22, .42), .06) + .03 * vec2(sin(go(.31)), cos(go(.45))) + .07 * hand.z * (hand.xy - vec2(.3, 0.)) / (1. + length(hand.xy));
+  float v = host(c, b), r = length((p - b) * vec2(.8, 1.)); vec3 back = mix(vec3(.0003, .0008, .0008), vec3(.0010, .0050, .0038), exp(-r * r * 2.4));      // nothing behind it but dark, so its edge is clean
+  if (v < .07) return back;
+  float k = hash(i + beatOf(h, .5 + 1.5 * v) * 7.31); vec2 s = ink(rune(k, max(v, .35), q), .050 + .030 * v, one) * inside(q);
+  vec3 hot = mix(pal(.36 + .70 * v), vec3(1., .07, .10) * (.45 + .8 * v), clamp(blood, 0., 1.) * .85);
+  return mix(back, hot * (.45 + 1.0 * v), s.x);
+}` },
+{ id: "undertow", name: "Undertow", text: "Every word going down the same drain", accent: "#ff9a3d", grain: .02, noise: [1.1, 2.2], smooth: .02, at: [0, 0],
+  stops: [[0,"#050201"],[.2,"#2a0d06"],[.42,"#8a2a0c"],[.66,"#f07a1e"],[.85,"#ffd08a"],[1,"#fff8ea"]], glsl: PULL + `
+vec3 scene(vec2 p) {
+  vec2 b = vec2(min(asp * .18, .34), .04) + .10 * M; float v, h, one; vec2 q, c; drain(dry - b, 84., q, h, one); c = under(b + spot1) - b; v = pull(c);
+  float k = hash(vec2(h * 97., beatOf(h, .25 + 1.2 * v))); vec2 s = letter(q, max(v, .06), k, 0., .036 + .05 * v * v, one); float r = length(dry - b);
+  return vec3(.0012, .0005, .0003) + pal(.16 + .84 * v) * (.25 + .95 * v) * (s.x + .25 * s.y * v) + pal(.5) * .05 * v * v + pal(.95) * .8 * gs(r - HOLE, .006 + px) * (.25 + .75 * ss(-.6, 1., dot(dry - b, vec2(-.8, -.6)) / r));
+}` },
+{ id: "cipher", name: "Cipher", text: "The closer you look, the more there is to read", accent: "#7c8cff", grain: .02, noise: [1.0, 2.0], smooth: .02, at: [0, 0],
+  stops: [[0,"#03030a"],[.22,"#120f3a"],[.45,"#3a2fb8"],[.66,"#5f8cff"],[.85,"#a8e6ff"],[1,"#fbffff"]], glsl: LETTERS + `
+float deep(vec2 p) {                   // slow folds of light
+  vec2 q = p * 1.15 + 5.; for (int i = 1; i < 6; i++) { float k = float(i); q += .66 / k * sin(k * 1.5 * q.yx + vec2(go(.2) + k, 1.7 * k - go(.14))); }
+  float a = .5 + .5 * sin(1.6 * q.x + 1.2 * q.y), b = .5 + .5 * sin(2.6 * q.y - .8 * q.x + go(.31)); return clamp(pow(a, 1.7) * (.45 + .62 * b) * 1.05 + .30 * gs(length(p - hand.xy), .35) * hand.z, 0., 1.);
+}
+vec3 scene(vec2 p) {
+  float w = .136, v = 0., h; vec2 i, size;
+  for (int k = 0; k < 4; k++) {        // a place splits in four where there is more light
+    size = vec2(w, w * LINE); i = floor(dry / size); h = hash(i + float(k) * 31.7); v = deep(under((i + .5) * size)); if (k == 3 || v < .16 + .15 * float(k) + .10 * (h - .5)) break; w *= .5;
+  }
+  vec2 q = (dry / size - i - .5) * vec2(1., LINE); float one = px / w, big = w / .136, k = hash(i + beatOf(h, .10 + .5 * v) * 5.17);
+  vec2 s = ink(stroke(anyLetter(k), q), mix(.040, .016, big) + .055 * v * v, one) * inside(q); float fresh1 = pow(max(sin(go(.5) + h * TAU), 0.), 24.);
+  return pal(.02) + pal(.10 + .88 * v + .25 * fresh1) * mix(1., .8, big) * (.30 + .85 * v) * (s.x + .22 * s.y * v) + pal(.55) * .035 * v * v;
+}` },
+{ id: "vellum", name: "Vellum", text: "Ink that gathers in the folds of the page", accent: "#c8452b", pale: true, grain: .02, noise: [.9, 1.9], smooth: .02, at: [0, 0],
+  stops: [[0,"#101a33"],[.3,"#23407a"],[.6,"#c8452b"],[.85,"#e9d9bd"],[1,"#f4ecdd"]], glsl: LETTERS + PAGES + `
+vec3 scene(vec2 p) {
+  const float w = .0205; vec2 size = vec2(w, w * LINE), i = floor(dry / size), q = (dry / size - i - .5) * vec2(1., LINE), c = under((i + .5) * size); float h = hash(i), one = px / w; vec2 t = pages(ax(c, 21.));
+  float v = clamp(t.x + .25 * hand.z * gs(length(c - hand.xy), .28), 0., 1.), k = hash(i + beatOf(h, .05 + .4 * v) * 3.77), s = ink(stroke(anyLetter(k), q), mix(.008, .125, pow(v, 1.15)), one).x * ss(.5, .44, abs(q.x));
+  vec3 page = vec3(.90, .835, .715) * (1. - .22 * v * v) * (.90 + .10 * ss(1.6, -.8, p.y + p.x * .4)), tint1 = mix(vec3(.012, .030, .105), vec3(.56, .060, .020), ss(.35, .75, t.y + .25 * N(1, c * .9)));
+  return mix(page, tint1, s * (.25 + .75 * ss(.0, .30, v)));
+}` },
+{ id: "loom", name: "Loom", text: "Cloth woven out of running text", accent: "#ff5a6e", grain: .02, noise: [.9, 1.8], smooth: .02, at: [0, 0],
+  stops: [[0,"#05020a"],[.22,"#2a0a2e"],[.45,"#8c1240"],[.66,"#f0455c"],[.85,"#ffb48a"],[1,"#fff3e2"]], glsl: LETTERS + LOOM + `
+float draft(vec2 p) {                  // what the cards say: where the bright thread comes to the top
+  vec2 q = ax(p, -28.); float a = 3.4 * q.y + 1.0 * N(0, q * .8) + .9 * sin(1.2 * q.x - go(.31)); return clamp(.52 + .62 * sin(a) + .16 * sin(2. * a + 1.7 * q.x + go(.31)) + .45 * hand.z * gs(length(p - hand.xy), .24), 0., 1.);
+}
+vec3 scene(vec2 p) {
+  vec2 cross1; Thread t = loom(dry, .043, cross1); float v = draft(under(cross1)); weave(t, v);
+  vec3 yarn = t.weft > .5 ? pal(.44 + .26 * v) : vec3(.010, .016, .060), word = t.weft > .5 ? pal(.74 + .26 * v) : mix(vec3(.05, .10, .30), vec3(.16, .28, .62), t.h);
+  return 1.25 * (yarn * .34 * t.round1 + word * t.ink * (.35 + .75 * t.round1)) * t.lamp * t.body;
+}` },
+{ id: "murmur", name: "Murmur", text: "A thousand letters, turning as one", accent: "#ff9d7a", grain: .025, noise: [1.0, 2.0], smooth: .02, at: [0, 0],
+  stops: [[0,"#07040f"],[.25,"#2b1038"],[.5,"#a8385c"],[.75,"#ff9066"],[1,"#fff0dc"]], glsl: LETTERS + CROWD + FLOCK + `
+vec3 scene(vec2 p) {
+  float low1 = ss(-.9, 1.15, p.y + .08 * N(0, p * .6)); vec3 c = mix(vec3(.0022, .0016, .0075), vec3(.022, .005, .020), low1 * low1) + vec3(.050, .010, .008) * pow(low1, 7.);
+  for (int k = 0; k < 2; k++) { float near = float(k); vec2 s; vec4 b = bird(dry, mix(.0165, .029, near), near, 4. * (1. - near), s); float d = b.x; c = mix(c, pal(.30 + .62 * d + .10 * b.y) * (.22 + .95 * d) * mix(.55, 1., near), s.x); c += pal(.55) * s.y * d * d * .07; }
+  return c;
 }` },
 ];

@@ -315,7 +315,7 @@ function judge(w, s) {
   let best = null, last = -1;
   for (let k = 0; k < 9; k++) {
     const m = k ? { ...s.made, seed: 1 + Math.floor(Math.random() * 1.6e6) } : s.made; if (k) w.nums = numbers({ ...s, made: m }, m.seed);
-    paint(0, eye, { as: { w, s }, bead: true, asp: 16 / 9, tall: 1080 }); gl.readPixels(0, 0, 96, 54, gl.RGBA, gl.UNSIGNED_BYTE, look);
+    paint(0, eye, { as: { w, s }, bead: true, asp: 16 / 9, tall: lettered(s.made) ? 54 : 1080 }); gl.readPixels(0, 0, 96, 54, gl.RGBA, gl.UNSIGNED_BYTE, look);
     let sum = 0, sq = 0, rough = 0, was = 0; const n = 96 * 54;
     for (let j = 0; j < n; j++) { const v = (look[j * 4] * .3 + look[j * 4 + 1] * .55 + look[j * 4 + 2] * .15) / 255; sum += v; sq += v * v; if (j % 96) rough += Math.abs(v - was); was = v; }
     const mean = sum / n, spread = Math.sqrt(Math.max(0, sq / n - mean * mean)), noise = rough / n;
@@ -333,7 +333,7 @@ function drop(i) {
 let ahead = null, doomed = null;       // the next new wallpaper, built before anybody asks for it; the one being removed
 const ready = () => !busy && !next && trip.v.x > .6;
 function fresh(part) {
-  if (!ready()) return; const s = part ? dress({ ...roll(), ...basic(part.shape, SCENES[st.scene].id), ...part }) : ahead || dress(roll()), r = $("plus").getBoundingClientRect(); if (!part) ahead = null;
+  if (!ready()) return; const s = part ? dress({ ...roll(), ...basic(part, SCENES[st.scene].id), ...part }) : ahead || dress(roll()), r = $("plus").getBoundingClientRect(); if (!part) ahead = null;
   if (SCENES.length - FIRST >= ROOM) drop(SCENES.findIndex((o, i) => o.made && i !== st.scene && i !== trip.from));
   add(s); LIVE ? go(SCENES.length - 1, W * Math.random(), H * Math.random()) : go(SCENES.length - 1, r.left + r.width / 2, r.top + r.height / 2); next.judge = true; showMaker();
   if (!st.met && !LIVE) { st.met = true; setTimeout(() => say("Shape it yourself in Make", 4200), 1500); }
@@ -365,6 +365,7 @@ const HOME = location.pathname.replace(/[^/]*$/, ""), PAGES = !LIVE && !window.c
 function address() { const s = SCENES[st.scene], to = PAGES ? HOME + (s.made ? "" : `w/${s.id}/`) + location.search + (s.made ? "#" + s.id : "") : "#" + s.id; if (PAGES ? location.pathname + location.search + location.hash !== to : location.hash !== to) try { history.replaceState(null, "", to); } catch {} }
 let accent = [0, .6, 1];
 function colour() {
+  document.body.classList.toggle("pale", !!SCENES[st.scene].pale);      // white words need a little shade behind them on a light wallpaper
   accent = turned(SCENES[st.scene].accent, st.hue * Math.PI / 180);
   const l = accent.map(x => x ** 2.2), light = .2126 * l[0] + .7152 * l[1] + .0722 * l[2];
   root.style.setProperty("--accent", css(accent)); root.style.setProperty("--on", light > .36 ? "#0b1220" : "#fff"); sliders.forEach(s => s.wake());
@@ -491,7 +492,7 @@ function showMaker() {
   }
   const worn = m?.colours.join(); for (const { b, all } of dyes) { const yes = all === worn; if (yes && b.ariaPressed !== "true" && (b.offsetLeft < $("dyes").scrollLeft + 20 || b.offsetLeft + b.offsetWidth > $("dyes").scrollLeft + $("dyes").clientWidth - 20)) $("dyes").scrollTo({ left: b.offsetLeft - $("dyes").clientWidth / 2 + b.offsetWidth / 2, behavior: still.matches ? "auto" : "smooth" }); b.ariaPressed = yes; } dyesFade();
   if (m) wells.forEach((w, k) => { w.c.value = m.colours[k]; w.l.style.background = m.colours[k]; }); sliders.slice(PARAMS.length).forEach(s => {
-    if (s.p.only) { const d = s.c.parentNode, away = m?.shape !== s.p.only; if (d.hidden !== away) { d.hidden = away; s.fit(); if (panels[0].open) panels[0].place(); } }      // an amount only one shape has
+    if (s.p.only) { const d = s.c.parentNode, away = !m || !s.p.only(m); if (d.hidden !== away) { d.hidden = away; s.fit(); if (panels[0].open) panels[0].place(); } }      // an amount only some of them have
     s.held || s.set();
   });
 }
